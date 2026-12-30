@@ -132,15 +132,52 @@ impl Kit {
 
 impl Shape {
     fn into_mesh(self) -> Mesh {
+        let shape = self.without_empty_triangles();
         let mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
         )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs);
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, shape.positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, shape.normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, shape.uvs);
 
         // Without tangents a model only misses its normal map.
         mesh.clone().with_generated_tangents().unwrap_or(mesh)
+    }
+
+    /// Drops the triangles without a surface at the tips of round shapes.
+    /// They are invisible, but take the tangents seconds to work out.
+    fn without_empty_triangles(self) -> Self {
+        let mut shape = Self::default();
+        let corners = self.positions.as_chunks::<3>().0.iter();
+        let normals = self.normals.as_chunks::<3>().0.iter();
+        let uvs = self.uvs.as_chunks::<3>().0.iter();
+        for ((corners, normals), uvs) in corners.zip(normals).zip(uvs) {
+            let [a, b, c] = *corners;
+            if a == b || b == c || c == a {
+                continue;
+            }
+            shape.positions.extend(corners);
+            shape.normals.extend(normals);
+            shape.uvs.extend(uvs);
+        }
+        shape
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cones_lose_the_empty_triangles_at_their_tip() {
+        let mut kit = Kit::default();
+        let outline = [(1.0, 0.0), (0.0, 1.0)];
+
+        kit.lathe(Finish::PolishedGold, Transform::IDENTITY, &outline, 12);
+
+        let shape = kit.shapes.remove(&Finish::PolishedGold).unwrap();
+        assert_eq!(shape.positions.len(), 12 * 6);
+        assert_eq!(shape.without_empty_triangles().positions.len(), 12 * 3);
     }
 }

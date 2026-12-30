@@ -1,4 +1,4 @@
-//! Desktop entry point of the game.
+//! Entry point of the game, on the desktop and in the browser.
 
 use bevy::prelude::*;
 use lander::{GameplayPlugin, PresentationPlugin};
@@ -14,6 +14,8 @@ fn main() -> AppExit {
         },
         ..default()
     };
+    #[cfg(target_arch = "wasm32")]
+    let window = lander::web::window(window);
     let window = WindowPlugin {
         primary_window: Some(window),
         ..default()
@@ -24,6 +26,8 @@ fn main() -> AppExit {
             DefaultPlugins.set(window),
             GameplayPlugin,
             PresentationPlugin,
+            #[cfg(target_arch = "wasm32")]
+            lander::web::WebPlugin,
         ))
         .run()
 }

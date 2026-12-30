@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 use bevy_rapier3d::prelude::Velocity;
 
-use super::{CAUTION, DANGER, DIM, GOOD, TEXT, label};
+use super::{CAUTION, DANGER, DIM, GOOD, Layout, TEXT, label};
 use crate::{
     cargo::{CAPACITY, Cargo, CargoState},
     lander::{
@@ -17,6 +17,8 @@ use crate::{
 };
 
 const FUEL_BAR_WIDTH: f32 = 190.0;
+
+const COMPACT_FUEL_BAR_WIDTH: f32 = 100.0;
 
 /// Height below which speeds are judged for landing.
 const APPROACH_HEIGHT: f32 = 45.0;
@@ -47,18 +49,93 @@ impl Readout {
 #[derive(Component)]
 struct FuelBar;
 
+/// The row of flight data in the compact interface.
+#[derive(Component)]
+struct CompactFlightData;
+
 /// Shows the instruments while playing.
 pub fn plugin(app: &mut App) {
     app.add_systems(OnEnter(AppState::Playing), spawn)
         .add_systems(
             Update,
-            (update_mission, update_flight, update_fuel).run_if(in_state(AppState::Playing)),
+            (
+                update_mission,
+                update_flight,
+                update_fuel,
+                place_compact_flight_data,
+            )
+                .run_if(in_state(AppState::Playing)),
         );
 }
 
 // Helper functions
 
-fn spawn(mut commands: Commands) {
+fn spawn(mut commands: Commands, layout: Res<Layout>) {
+    if layout.compact {
+        spawn_compact(&mut commands);
+    } else {
+        spawn_wide(&mut commands);
+    }
+}
+
+/// Leaves the bottom corners of the screen free for the thumbs of the player.
+fn spawn_compact(commands: &mut Commands) {
+    let row = || Node {
+        position_type: PositionType::Absolute,
+        top: px(10),
+        left: px(16),
+        right: px(16),
+        justify_content: JustifyContent::SpaceBetween,
+        flex_wrap: FlexWrap::Wrap,
+        column_gap: px(12),
+        row_gap: px(6),
+        ..default()
+    };
+
+    commands
+        .spawn((DespawnOnExit(AppState::Playing), row()))
+        .with_children(|parent| {
+            readout(parent, "SCORE", Readout::Score, 24.0, 0.0);
+            readout(parent, "SECTOR", Readout::Sector, 24.0, 0.0);
+            readout(parent, "TO COLLECT", Readout::Remaining, 24.0, 0.0);
+            readout(parent, "LANDERS", Readout::Landers, 24.0, 0.0);
+        });
+    commands
+        .spawn((DespawnOnExit(AppState::Playing), CompactFlightData, row()))
+        .with_children(|parent| {
+            readout(parent, "ALTITUDE", Readout::Altitude, 19.0, 100.0);
+            readout(parent, "VERTICAL", Readout::Descent, 19.0, 100.0);
+            readout(parent, "LATERAL", Readout::Drift, 19.0, 100.0);
+            readout(parent, "ATTITUDE", Readout::Attitude, 19.0, 100.0);
+            fuel_gauge(parent, COMPACT_FUEL_BAR_WIDTH);
+            readout(parent, "HOLD", Readout::Hold, 19.0, 100.0);
+        });
+}
+
+/// Keeps the flight data off the lander: below the score on a tall screen,
+/// between the buttons on a wide one.
+fn place_compact_flight_data(
+    windows: Query<&Window>,
+    mut rows: Query<&mut Node, With<CompactFlightData>>,
+) {
+    let (Ok(window), Ok(mut node)) = (windows.single(), rows.single_mut()) else {
+        return;
+    };
+    let wide = window.width() > window.height();
+    let (top, bottom, side) = if wide {
+        (Val::Auto, px(14), percent(29))
+    } else {
+        (px(62), Val::Auto, px(16))
+    };
+    if node.bottom != bottom || node.top != top {
+        node.top = top;
+        node.bottom = bottom;
+        node.left = side;
+        node.right = side;
+    }
+}
+
+fn spawn_wide(commands: &mut Commands) {
     let bar = |justify_content: JustifyContent| Node {
         position_type: PositionType::Absolute,
         left: px(28),
@@ -97,7 +174,7 @@ fn spawn(mut commands: Commands) {
             readout(parent, "VERTICAL", Readout::Descent, 26.0, 125.0);
             readout(parent, "LATERAL", Readout::Drift, 26.0, 125.0);
             readout(parent, "ATTITUDE", Readout::Attitude, 26.0, 130.0);
-            fuel_gauge(parent);
+            fuel_gauge(parent, FUEL_BAR_WIDTH);
             readout(parent, "HOLD", Readout::Hold, 26.0, 95.0);
         });
 }
@@ -115,7 +192,7 @@ fn readout(parent: &mut ChildSpawnerCommands, title: &str, kind: Readout, size: 
         });
 }
 
-fn fuel_gauge(parent: &mut ChildSpawnerCommands) {
+fn fuel_gauge(parent: &mut ChildSpawnerCommands, width: f32) {
     parent
         .spawn(Node {
             flex_direction: FlexDirection::Column,
@@ -128,7 +205,7 @@ fn fuel_gauge(parent: &mut ChildSpawnerCommands) {
             column
                 .spawn((
                     Node {
-                        width: px(FUEL_BAR_WIDTH),
+                        width: px(width),
                         height: px(10),
                         ..default()
                     },

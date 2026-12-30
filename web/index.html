@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lander</title>
+<meta name="claude:search" content="A playable 3D lunar lander game in the spirit of Gravitar. Fly a gold-tanked lander over the Moon, set it down next to cargo and bring the crates back to base for points. Realistic look after the Apollo 11 photographs. Plays with a keyboard or with touch buttons.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:#edebe0;overflow:hidden;color-scheme:dark;
+  font:16px/1.4 "Avenir Next","Segoe UI",system-ui,sans-serif;
+  touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#view{position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);overflow:hidden}
+#stage{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0}
+#game{display:block;outline:none;touch-action:none}
+#loading{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px max(24px,8vw);background:#000}
+#loading h1{margin:0;font-size:52px;line-height:1.05;font-weight:600;letter-spacing:.02em}
+#loading p{margin:0;max-width:52ch}
+#bar{height:6px;width:min(420px,100%);background:#ffffff26}
+#bar i{display:block;height:100%;width:0;background:#e3b04b}
+[hidden]{display:none!important}
+.pads{position:absolute;bottom:18px;display:flex;gap:14px;align-items:flex-end}
+#left{left:16px}#right{right:16px}
+.pads button,#pause{appearance:none;border:1px solid #edebe059;border-radius:50%;background:#14141480;color:#edebe0;padding:0;display:grid;place-items:center;touch-action:none}
+.pads button{width:74px;height:74px}
+.pads button.big{width:92px;height:92px;border-color:#e3b04b}
+.pads button.held{background:#e3b04bb3;color:#000}
+.pads svg{width:44%;pointer-events:none}
+#pause{position:absolute;right:16px;bottom:128px;width:48px;height:48px}
+#pause svg{width:40%;pointer-events:none}
+@media(max-width:360px){.pads{gap:8px}.pads button{width:66px;height:66px}.pads button.big{width:82px;height:82px}}
+</style>
+</head>
+<body>
+<div id="view">
+  <div id="stage"><canvas id="game" tabindex="0" aria-label="Lander game"></canvas></div>
+  <div class="pads" id="left" hidden>
+    <button data-key="ArrowLeft" aria-label="Turn left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v5h5M5.5 10A7.5 7.5 0 1 1 5 14.5"/></svg></button>
+    <button data-key="ArrowRight" aria-label="Turn right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5v5h-5M18.5 10A7.5 7.5 0 1 0 19 14.5"/></svg></button>
+  </div>
+  <div class="pads" id="right" hidden>
+    <button data-key="ArrowDown" aria-label="Level out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 17h18M12 4v8M8.5 8.5 12 12l3.5-3.5"/></svg></button>
+    <button data-key="ArrowUp" class="big" aria-label="Main engine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l7-7 7 7M5 19l7-7 7 7"/></svg></button>
+  </div>
+  <button id="pause" aria-label="Pause" hidden><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+  <div id="loading" role="status">
+    <h1>Lander</h1>
+    <p id="message">Loading the game</p>
+    <div id="bar"><i></i></div>
+  </div>
+</div>
+<script type="module">
+const byId = id => document.getElementById(id);
+const canvas = byId('game'), stage = byId('stage'), message = byId('message');
+const touch = matchMedia('(pointer: coarse)').matches || location.hash === '#touch';
+const compact = touch || innerWidth < 900;
+let state = 'loading';
+
+// Sound: browsers keep it silent until the player does something.
+const sounds = [];
+for (const name of ['AudioContext', 'webkitAudioContext']) {
+  const Native = window[name];
+  if (!Native) continue;
+  window[name] = class extends Native {
+    constructor(...options) { super(...options); sounds.push(this); }
+  };
+}
+const wake = () => {
+  for (const sound of sounds) if (sound.state !== 'running') sound.resume().catch(() => {});
+};
+for (const event of ['pointerup', 'touchend', 'keydown']) addEventListener(event, wake, true);
+
+// Keys: the buttons on the screen press the same keys as a keyboard.
+const names = {Enter: 'Enter', Escape: 'Escape'};
+function key(code, down) {
+  canvas.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup',
+    {code, key: names[code] ?? code, bubbles: true, cancelable: true}));
+}
+// Long enough to be seen by a frame, also on a slow device.
+function tapKey(code) { key(code, true); setTimeout(() => key(code, false), 120); }
+
+for (const button of document.querySelectorAll('[data-key]')) {
+  const held = new Set();
+  const change = (event, down) => {
+    event.preventDefault();
+    const before = held.size > 0;
+    if (down) held.add(event.pointerId); else held.delete(event.pointerId);
+    const now = held.size > 0;
+    if (before === now) return;
+    button.classList.toggle('held', now);
+    key(button.dataset.key, now);
+  };
+  button.addEventListener('pointerdown', event => change(event, true));
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    button.addEventListener(end, event => change(event, false));
+  button.addEventListener('contextmenu', event => event.preventDefault());
+}
+byId('pause').addEventListener('click', () => { tapKey('Escape'); canvas.focus(); });
+byId('stage').addEventListener('pointerup', () => {
+  canvas.focus();
+  if (state === 'title' || state === 'over') tapKey('Enter');
+  else if (state === 'paused') tapKey('Escape');
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (state === 'playing') tapKey('Escape');
+    for (const sound of sounds) sound.suspend().catch(() => {});
+  } else wake();
+});
+
+window.landerState = next => {
+  state = next;
+  byId('loading').hidden = true;
+  const buttons = touch && next === 'playing';
+  for (const id of ['left', 'right', 'pause']) byId(id).hidden = !buttons;
+};
+
+// Size: render fewer pixels when the device can't keep up, and stretch them.
+const steps = [2, 1.5, 1.2, 1, 0.8, 0.65];
+let step = touch ? 1 : 0;
+let scale = 1;
+window.landerScale = () => scale;
+window.landerCompact = () => compact;
+window.landerTouch = () => touch;
+function fit() {
+  scale = Math.min(1, steps[step] / devicePixelRatio);
+  stage.style.width = stage.style.height = `${scale * 100}%`;
+  stage.style.transform = `scale(${1 / scale})`;
+}
+let count = 0, since = 0, slow = 0;
+function measure(now) {
+  requestAnimationFrame(measure);
+  if (state !== 'playing' || document.hidden) { since = 0; slow = 0; return; }
+  if (!since) { since = now; count = 0; return; }
+  count++;
+  if (now - since < 1500) return;
+  slow = count * 1000 / (now - since) < 42 ? slow + 1 : 0;
+  since = now; count = 0;
+  if (slow >= 2 && step < steps.length - 1) { step++; slow = 0; fit(); }
+}
+
+// Start
+function fail(error) {
+  console.error(error);
+  byId('loading').hidden = false;
+  byId('bar').hidden = true;
+  message.textContent = `The game stopped: ${String(error?.message ?? error).slice(0, 300)}`;
+}
+// The build cuts the WebAssembly file in parts and fills in their sizes.
+const sizes = [/* SIZES */];
+async function load() {
+  const total = sizes.reduce((sum, size) => sum + size, 0);
+  const bytes = new Uint8Array(total);
+  let received = 0;
+  await Promise.all(sizes.map(async (size, index) => {
+    const response = await fetch(`./lander-${index}.wasm`);
+    if (!response.ok) throw new Error(`the download failed with status ${response.status}`);
+    const reader = response.body.getReader();
+    let offset = sizes.slice(0, index).reduce((sum, size) => sum + size, 0);
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      bytes.set(value, offset);
+      offset += value.length;
+      received += value.length;
+      const share = Math.round(received / total * 100);
+      byId('bar').firstElementChild.style.width = `${share}%`;
+      message.textContent = `Loading the game, ${share}%`;
+    }
+  }));
+  if (received !== total) throw new Error('the download is incomplete, please try again');
+  return bytes;
+}
+addEventListener('error', event => {
+  if (/unreachable|panick/i.test(event.message ?? '')) fail(event.error ?? event.message);
+});
+try {
+  fit();
+  if (!document.createElement('canvas').getContext('webgl2'))
+    throw new Error('this browser has no WebGL 2, which the game needs to draw');
+  const [module, bytes] = await Promise.all([
+    import('./lander.js'),
+    load(),
+  ]);
+  message.textContent = 'Preparing the Moon';
+  byId('bar').hidden = true;
+  await new Promise(done => setTimeout(done, 50));
+  const compiled = await WebAssembly.compile(bytes);
+  addEventListener('resize', fit);
+  requestAnimationFrame(measure);
+  canvas.focus();
+  await module.default({module_or_path: compiled});
+} catch (error) {
+  // The engine leaves its start function by throwing; that is no failure.
+  if (!/exceptions for control flow/i.test(String(error?.message ?? error))) fail(error);
+}
+</script>
+</body>
+</html>

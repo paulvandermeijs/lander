@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 
-use super::{DIM, TEXT, label};
+use super::{DIM, Layout, TEXT, label};
 use crate::mission::{AppState, Mission};
 
 const CONTROLS: [(&str, &str); 4] = [
@@ -44,6 +44,7 @@ fn toggle_pause(
     keys: Res<ButtonInput<KeyCode>>,
     mut time: ResMut<Time<Virtual>>,
     screens: Query<Entity, With<PauseScreen>>,
+    layout: Res<Layout>,
 ) {
     if !keys.any_just_pressed([KeyCode::Escape, KeyCode::KeyP]) {
         return;
@@ -66,16 +67,25 @@ fn toggle_pause(
         ))
         .with_children(|parent| {
             parent.spawn(label("PAUSED", 44.0, TEXT));
-            controls(parent);
+            if layout.touch {
+                parent.spawn(label("TAP TO CONTINUE", 18.0, TEXT));
+            } else {
+                controls(parent);
+            }
         });
 }
 
-fn spawn_title(mut commands: Commands) {
+fn spawn_title(mut commands: Commands, layout: Res<Layout>) {
+    let (padding, title) = if layout.compact {
+        (24, 64.0)
+    } else {
+        (56, 84.0)
+    };
     commands
         .spawn((
             DespawnOnExit(AppState::Title),
             Node {
-                padding: UiRect::all(px(56)),
+                padding: UiRect::all(px(padding)),
                 align_items: AlignItems::Start,
                 ..full_screen(JustifyContent::SpaceBetween)
             },
@@ -83,7 +93,7 @@ fn spawn_title(mut commands: Commands) {
         .with_children(|parent| {
             fiducials(parent);
             parent.spawn(column()).with_children(|heading| {
-                heading.spawn(label("LANDER", 84.0, TEXT));
+                heading.spawn(label("LANDER", title, TEXT));
                 heading.spawn(label(
                     "Land next to the cargo. Bring it back to base.",
                     18.0,
@@ -91,13 +101,23 @@ fn spawn_title(mut commands: Commands) {
                 ));
             });
             parent.spawn(column()).with_children(|footer| {
-                footer.spawn(label("PRESS ENTER TO START", 20.0, TEXT));
-                controls(footer);
+                if layout.touch {
+                    footer.spawn(label("TAP TO START", 20.0, TEXT));
+                } else {
+                    footer.spawn(label("PRESS ENTER TO START", 20.0, TEXT));
+                    controls(footer);
+                }
             });
         });
 }
 
-fn spawn_game_over(mut commands: Commands, mission: Res<Mission>) {
+fn spawn_game_over(mut commands: Commands, mission: Res<Mission>, layout: Res<Layout>) {
+    let title = if layout.compact { 40.0 } else { 56.0 };
+    let hint = if layout.touch {
+        "TAP TO FLY AGAIN"
+    } else {
+        "PRESS ENTER TO FLY AGAIN"
+    };
     let score = mission.score;
     let best = mission.best;
     commands
@@ -108,10 +128,10 @@ fn spawn_game_over(mut commands: Commands, mission: Res<Mission>) {
         ))
         .with_children(|parent| {
             fiducials(parent);
-            parent.spawn(label("MISSION OVER", 56.0, TEXT));
+            parent.spawn(label("MISSION OVER", title, TEXT));
             parent.spawn(label(format!("SCORE {score:05}"), 30.0, TEXT));
             parent.spawn(label(format!("BEST {best:05}"), 18.0, DIM));
-            parent.spawn(label("PRESS ENTER TO FLY AGAIN", 20.0, TEXT));
+            parent.spawn(label(hint, 20.0, TEXT));
         });
 }
 

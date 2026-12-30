@@ -86,6 +86,14 @@ fn growing_steps(reach: f32, growth: f32) -> Vec<f32> {
 
 fn build_patches(terrain: &Terrain, columns: &[f32], rows: &[f32]) -> Vec<Patch> {
     let starts: Vec<usize> = (0..columns.len() - 1).step_by(PATCH_COLUMNS).collect();
+    // Browsers offer no threads.
+    if cfg!(target_arch = "wasm32") {
+        return starts
+            .iter()
+            .map(|&start| build_patch_from(terrain, columns, rows, start))
+            .collect();
+    }
+
     let workers = std::thread::available_parallelism().map_or(4, usize::from);
     let share = starts.len().div_ceil(workers);
 
@@ -96,10 +104,7 @@ fn build_patches(terrain: &Terrain, columns: &[f32], rows: &[f32]) -> Vec<Patch>
                 scope.spawn(move || {
                     starts
                         .iter()
-                        .map(|&start| {
-                            let end = (start + PATCH_COLUMNS + 1).min(columns.len());
-                            build_patch(terrain, &columns[start..end], rows)
-                        })
+                        .map(|&start| build_patch_from(terrain, columns, rows, start))
                         .collect::<Vec<_>>()
                 })
             })
@@ -110,6 +115,11 @@ fn build_patches(terrain: &Terrain, columns: &[f32], rows: &[f32]) -> Vec<Patch>
             .flat_map(|worker| worker.join().expect("terrain worker doesn't panic"))
             .collect()
     })
+}
+
+fn build_patch_from(terrain: &Terrain, columns: &[f32], rows: &[f32], start: usize) -> Patch {
+    let end = (start + PATCH_COLUMNS + 1).min(columns.len());
+    build_patch(terrain, &columns[start..end], rows)
 }
 
 fn build_patch(terrain: &Terrain, columns: &[f32], rows: &[f32]) -> Patch {

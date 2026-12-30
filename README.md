@@ -30,6 +30,19 @@ cargo run --release
 | `Down` or `S`            | Level out   |
 | `Esc` or `P`             | Pause       |
 
+Build the browser version into `web/dist`. It needs `wasm-bindgen` in the
+version that `Cargo.lock` names:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.131 --locked
+web/build.sh
+```
+
+Serve `web/dist` with any web server, or publish its files as an artifact. On a
+touch screen the page shows buttons to fly with. Add `#touch` to the address to
+get them on a computer as well.
+
 Run the tests, which include an autopilot that completes a sector:
 
 ```bash

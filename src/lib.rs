@@ -16,6 +16,7 @@ pub mod scene;
 pub mod sites;
 pub mod terrain;
 pub mod ui;
+pub mod web;
 
 use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;

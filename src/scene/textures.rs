@@ -204,7 +204,7 @@ fn earth_color(point: Vec3, land: &Fbm<Perlin>, clouds: &Fbm<Perlin>) -> LinearR
     LinearRgba::rgb(color.x, color.y, color.z)
 }
 
-fn cube_direction(face: usize, u: f32, v: f32) -> Vec3 {
+pub(crate) fn cube_direction(face: usize, u: f32, v: f32) -> Vec3 {
     match face {
         0 => Vec3::new(1.0, -v, -u),
         1 => Vec3::new(-1.0, -v, u),
@@ -216,7 +216,7 @@ fn cube_direction(face: usize, u: f32, v: f32) -> Vec3 {
 }
 
 /// Converts a small positive number to IEEE half precision.
-fn half_float(value: f32) -> u16 {
+pub(crate) fn half_float(value: f32) -> u16 {
     let bits = value.max(0.0).to_bits();
     let exponent = (bits >> 23).cast_signed() - 112;
     if exponent <= 0 {

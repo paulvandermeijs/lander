@@ -19,6 +19,11 @@ use crate::{
 };
 
 const FIELD_OF_VIEW: f32 = 0.56;
+
+/// Width to height of the narrowest view. Taller screens see more sky and
+/// ground instead of less to the sides.
+const NARROWEST: f32 = 1.25;
+
 const NEAREST: f32 = 27.0;
 const FARTHEST: f32 = 105.0;
 
@@ -54,7 +59,7 @@ pub struct FixedView {
 pub fn plugin(app: &mut App) {
     app.add_systems(PreStartup, spawn).add_systems(
         PostUpdate,
-        (shake_on_crash, follow)
+        (fit_narrow_screens, shake_on_crash, follow)
             .chain()
             .before(TransformSystems::Propagate),
     );
@@ -110,23 +115,41 @@ fn shake_on_crash(mut wrecks: MessageReader<Wreck>, mut cameras: Query<&mut Flig
     }
 }
 
+fn fit_narrow_screens(mut projections: Query<&mut Projection, With<FlightCamera>>) {
+    for mut projection in &mut projections {
+        let Projection::Perspective(perspective) = projection.as_ref() else {
+            continue;
+        };
+        let widening = (NARROWEST / perspective.aspect_ratio).max(1.0);
+        let fov = 2.0 * ((FIELD_OF_VIEW / 2.0).tan() * widening).atan();
+        if (perspective.fov - fov).abs() > 1e-4
+            && let Projection::Perspective(perspective) = projection.as_mut()
+        {
+            perspective.fov = fov;
+        }
+    }
+}
+
 fn follow(
     time: Res<Time>,
     fixed: Option<Res<FixedView>>,
     state: Res<State<AppState>>,
     terrain: Res<Terrain>,
     landers: Query<(&SmoothPose, &bevy_rapier3d::prelude::Velocity), With<Lander>>,
-    mut cameras: Query<(&mut FlightCamera, &mut Transform)>,
+    mut cameras: Query<(&mut FlightCamera, &mut Transform, &Projection)>,
 ) {
     let delta = time.delta_secs();
-    for (mut camera, mut transform) in &mut cameras {
+    for (mut camera, mut transform, projection) in &mut cameras {
         if let Ok((smooth, velocity)) = landers.single() {
             let position = smooth.pose.translation;
             let ground = terrain.height(position.x, 0.0);
             let altitude = (position.y - ground).max(0.0);
-            // The title needs room for text on the left.
+            // The title needs room for text on the left, or above and below on
+            // a tall screen.
+            let tall =
+                matches!(projection, Projection::Perspective(view) if view.aspect_ratio < 1.0);
             let (nearest, aside) = if *state.get() == AppState::Title {
-                (23.0, -5.5)
+                (23.0, if tall { 0.0 } else { -5.5 })
             } else {
                 (NEAREST, 0.0)
             };

@@ -23,6 +23,10 @@ pub const MAX_TILT: f32 = 0.42;
 /// Seconds of standing still before a touchdown counts as a landing.
 const SETTLE_SECONDS: f32 = 0.5;
 
+/// Seconds off the ground before touching it counts as a new contact. Legs that
+/// settle on a slope lose their grip for a moment.
+const FLIGHT_SECONDS: f32 = 0.25;
+
 /// Seconds without fuel away from base before the crew gives up.
 const STRANDED_SECONDS: f32 = 4.0;
 
@@ -67,6 +71,14 @@ pub fn judge_impact(descent: f32, drift: f32, tilt: f32) -> Option<CrashReason> 
         return Some(CrashReason::BadAttitude);
     }
     None
+}
+
+pub(super) fn time_flight(time: Res<Time>, mut landers: Query<&mut Lander>) {
+    for mut lander in &mut landers {
+        if !lander.touches_ground() {
+            lander.airborne += time.delta_secs();
+        }
+    }
 }
 
 pub(super) fn judge_contacts(
@@ -127,7 +139,12 @@ pub(super) fn judge_contacts(
         }
 
         if lander.pads_down.is_empty() {
-            lander.touchdown_speed = velocity.length();
+            let speed = velocity.length();
+            lander.touchdown_speed = speed;
+            if lander.airborne >= FLIGHT_SECONDS {
+                events.write(MissionEvent::GroundContact { speed });
+            }
+            lander.airborne = 0.0;
         }
         lander.pads_down.insert(part_entity);
     }

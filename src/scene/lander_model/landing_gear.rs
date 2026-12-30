@@ -9,6 +9,34 @@ use bevy::prelude::*;
 use crate::lander::PAD_OFFSET;
 use crate::scene::{Finish, Kit};
 
+/// One engine of the cluster.
+#[derive(Debug, Clone, Copy)]
+pub struct EngineBell {
+    /// Middle of the opening, above the footpads.
+    pub rim: Vec3,
+    pub radius: f32,
+    length: f32,
+}
+
+/// The engine in the middle and the six around it.
+pub fn engine_bells() -> impl Iterator<Item = EngineBell> {
+    let middle = EngineBell {
+        rim: Vec3::Y * 0.62,
+        radius: 0.4,
+        length: 1.15,
+    };
+    let ring = (0..6).map(|index| {
+        let angle = index as f32 / 6.0 * TAU;
+        EngineBell {
+            rim: Vec3::new(angle.sin() * 0.98, 0.78, angle.cos() * 0.98),
+            radius: 0.33,
+            length: 1.0,
+        }
+    });
+
+    std::iter::once(middle).chain(ring)
+}
+
 pub(super) fn base(kit: &mut Kit, origin: Vec3) {
     let pose = Transform::from_translation(origin);
     let drum = [
@@ -35,11 +63,8 @@ pub(super) fn base(kit: &mut Kit, origin: Vec3) {
 }
 
 pub(super) fn engines(kit: &mut Kit, origin: Vec3) {
-    engine(kit, origin + Vec3::Y * 0.62, 0.4, 1.15);
-    for index in 0..6 {
-        let angle = index as f32 / 6.0 * TAU;
-        let spot = Vec3::new(angle.sin() * 0.98, 0.78, angle.cos() * 0.98);
-        engine(kit, origin + spot, 0.33, 1.0);
+    for bell in engine_bells() {
+        engine(kit, origin + bell.rim, bell.radius, bell.length);
     }
 }
 

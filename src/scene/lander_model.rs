@@ -11,6 +11,7 @@ use bevy::prelude::*;
 
 use super::{Finishes, Kit};
 use crate::lander::{Lander, STANDING_HEIGHT, SmoothPose};
+pub use landing_gear::engine_bells;
 
 /// Attitude thrusters on the right and in front, above the footpads. The other
 /// three groups mirror these.

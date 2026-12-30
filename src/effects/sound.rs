@@ -6,7 +6,7 @@ use bevy::{audio::Volume, prelude::*};
 
 use super::synth;
 use crate::{
-    lander::{CrashReason, Lander},
+    lander::{CrashReason, Lander, MAX_DESCENT_SPEED},
     mission::MissionEvent,
 };
 
@@ -66,8 +66,14 @@ fn play_events(
     sounds: Res<Sounds>,
 ) {
     for event in events.read() {
+        let mut volume = 1.0;
         let sound = match event {
-            MissionEvent::TouchedDown { .. } => &sounds.thud,
+            MissionEvent::GroundContact { speed } => {
+                volume = 0.4 + 0.6 * (speed / MAX_DESCENT_SPEED).min(1.0);
+                &sounds.thud
+            }
+            // The thud already sounded when the legs met the ground.
+            MissionEvent::TouchedDown { .. } => continue,
             MissionEvent::LiftedOff | MissionEvent::CargoLoaded => &sounds.beep,
             MissionEvent::SoftLanding(_)
             | MissionEvent::CargoDelivered(_)
@@ -75,7 +81,10 @@ fn play_events(
             MissionEvent::FuelLow | MissionEvent::Crashed(CrashReason::Stranded) => &sounds.alarm,
             MissionEvent::Crashed(_) => &sounds.explosion,
         };
-        commands.spawn((AudioPlayer(sound.clone()), PlaybackSettings::DESPAWN));
+        commands.spawn((
+            AudioPlayer(sound.clone()),
+            PlaybackSettings::DESPAWN.with_volume(Volume::Linear(volume)),
+        ));
     }
 }
 

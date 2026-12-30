@@ -150,7 +150,7 @@ fn describe(event: &MissionEvent) -> Option<Message> {
             is_bad: true,
             ..Message::new("LANDER LOST", reason.describe(), 4)
         },
-        MissionEvent::LiftedOff => return None,
+        MissionEvent::GroundContact { .. } | MissionEvent::LiftedOff => return None,
     };
     Some(message)
 }

@@ -37,6 +37,8 @@ pub struct Lander {
     pub phase: Phase,
     pads_down: HashSet<Entity>,
     resting: f32,
+    /// Seconds since the last footpad left the ground.
+    airborne: f32,
     speed_before_step: Vec3,
     spin_before_step: f32,
     touchdown_speed: f32,
@@ -75,6 +77,7 @@ impl Lander {
             phase: Phase::Flying,
             pads_down: HashSet::new(),
             resting: 0.0,
+            airborne: 0.0,
             speed_before_step: Vec3::ZERO,
             spin_before_step: 0.0,
             touchdown_speed: 0.0,
@@ -127,6 +130,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             FixedUpdate,
             (
+                contact::time_flight,
                 contact::judge_contacts,
                 contact::settle,
                 contact::give_up_when_stranded,

@@ -4,7 +4,7 @@
 //! cargo run --release --example capture -- <scene> <output folder> [width] [look]
 //! ```
 //!
-//! Scenes: `title`, `base`, `flight`, `landing`, `cargo`, `crash`, `over`, `paused`,
+//! Scenes: `title`, `base`, `flight`, `burn`, `landing`, `cargo`, `crash`, `over`, `paused`,
 //! `outpost` for all of the base and `crates` for delivered cargo up close,
 //! optionally followed by a sector number, as in `flight:2`.
 //!
@@ -165,6 +165,8 @@ fn shots(scene: &str) -> &'static [u32] {
     match scene {
         "flight" => &[75],
         "landing" => &[68],
+        // The center engine alone, then with the outer ones.
+        "burn" => &[53, 80],
         "cargo" => &[72, 150],
         "crash" => &[64, 85],
         _ => &[60],
@@ -200,7 +202,7 @@ fn direct(
     if frame == 12
         && matches!(
             script.scene.as_str(),
-            "flight" | "landing" | "cargo" | "crash"
+            "flight" | "burn" | "landing" | "cargo" | "crash"
         )
     {
         let (Some(terrain), Ok((mut transform, mut velocity))) = (terrain, landers.single_mut())
@@ -210,6 +212,7 @@ fn direct(
         let site = terrain.sites[1];
         let (offset, height, speed) = match script.scene.as_str() {
             "flight" => (-34.0, 26.0, Vec3::new(6.0, -0.5, 0.0)),
+            "burn" => (0.0, 24.0, Vec3::NEG_Y),
             "landing" => (0.0, 11.0, Vec3::NEG_Y * 1.5),
             "cargo" => (0.0, 3.0, Vec3::NEG_Y),
             _ => (-9.0, 13.0, Vec3::new(5.0, -7.0, 0.0)),
@@ -267,6 +270,9 @@ fn fly(
         return;
     };
     *controls = Controls::default();
+    if script.scene == "burn" {
+        controls.thrust = if script.frame >= 48 { 1.0 } else { 0.0 };
+    }
     if script.frame > 12 && matches!(script.scene.as_str(), "flight" | "landing" | "cargo") {
         let target = terrain.sites[1].x;
         *controls = autopilot::fly(&terrain, lander, transform, velocity.linear, target);

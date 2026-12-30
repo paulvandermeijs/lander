@@ -48,9 +48,16 @@ pub fn alarm() -> Vec<u8> {
     encode(tone(&pattern, 0.2))
 }
 
-/// Dull thud of the legs meeting the ground.
+/// Thud of the legs meeting the ground. The knock marks the moment itself, and
+/// small speakers can't play the low part.
 pub fn thud() -> Vec<u8> {
-    let samples = burst(0.5, 160.0, 9.0, 5);
+    let low = burst(0.5, 160.0, 9.0, 5);
+    let knock = burst(0.5, 900.0, 32.0, 8);
+    let samples = low
+        .iter()
+        .zip(&knock)
+        .map(|(low, knock)| low * 0.8 + knock)
+        .collect();
     encode(normalise(samples, 0.7))
 }
 
@@ -182,5 +189,22 @@ mod tests {
         let seam = (samples[0] - samples[samples.len() - 1]).abs();
 
         assert!(seam < 0.1);
+    }
+
+    #[test]
+    fn thud_is_loudest_right_at_the_contact() {
+        let bytes = thud();
+        let samples = bytes[44..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| i16::from_le_bytes(*pair).unsigned_abs());
+
+        let (loudest, _) = samples
+            .enumerate()
+            .max_by_key(|(_, sample)| *sample)
+            .expect("the thud has samples");
+
+        assert!(loudest < SAMPLE_RATE as usize / 40, "sample {loudest}");
     }
 }

@@ -126,6 +126,55 @@ fn lander_starts_at_rest_on_the_base() {
 }
 
 #[test]
+fn ground_contact_is_reported_in_the_frame_the_legs_touch() {
+    let mut app = new_game();
+    fly_to(&mut app, 0, 20.0, |app| {
+        lander(app).is_some_and(|(.., site)| site == Some(0))
+    });
+    app.insert_resource(Controls {
+        thrust: 1.0,
+        ..default()
+    });
+    for _ in 0..90 {
+        app.update();
+    }
+    app.world_mut().resource_mut::<Log>().0.clear();
+
+    fly_to(&mut app, 0, 60.0, |app| {
+        let mut query = app.world_mut().query::<&Lander>();
+        query.single(app.world()).is_ok_and(Lander::touches_ground)
+    });
+
+    let log = &app.world().resource::<Log>().0;
+    assert!(
+        matches!(log[..], [MissionEvent::GroundContact { speed }] if speed > 0.0),
+        "events {log:?}"
+    );
+}
+
+#[test]
+fn a_landing_makes_contact_once_and_then_comes_to_rest() {
+    let mut app = new_game();
+
+    fly_to(&mut app, 1, 200.0, |app| {
+        lander(app).is_some_and(|(.., site)| site == Some(1))
+    });
+
+    let log = &app.world().resource::<Log>().0;
+    assert!(
+        matches!(
+            log[..],
+            [
+                MissionEvent::GroundContact { .. },
+                MissionEvent::TouchedDown { site: Some(1), .. },
+                ..
+            ]
+        ),
+        "events {log:?}"
+    );
+}
+
+#[test]
 fn delivering_all_cargo_clears_the_sector_and_starts_the_next() {
     let mut app = new_game();
     deliver_everything(&mut app);

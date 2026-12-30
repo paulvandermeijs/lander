@@ -50,7 +50,15 @@ pub struct Mission {
 /// Something worth telling the player about.
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub enum MissionEvent {
-    TouchedDown { site: Option<usize>, speed: f32 },
+    /// The first footpad met the ground, at `speed`.
+    GroundContact {
+        speed: f32,
+    },
+    /// The lander came to rest.
+    TouchedDown {
+        site: Option<usize>,
+        speed: f32,
+    },
     SoftLanding(u32),
     LiftedOff,
     Crashed(CrashReason),

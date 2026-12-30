@@ -1,0 +1,37 @@
+[package]
+name = "lander"
+version = "0.1.0"
+edition = "2024"
+description = "Lunar lander cargo game in the spirit of Gravitar"
+publish = false
+
+[dependencies]
+bevy = { version = "0.20.1", features = ["wav"] }
+bevy_rapier3d = "0.37.0"
+noise = "0.9.0"
+rand = "0.10.5"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# The library only serves this game, its tests and its examples
+must_use_candidate = "allow"
+# Bevy systems take many `Res`, `Query` and friends, by value, by design
+needless_pass_by_value = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"
+# Procedural geometry and rendering convert freely between numeric types
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+
+# Optimise dependencies in dev builds, otherwise physics and rendering crawl
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+strip = true

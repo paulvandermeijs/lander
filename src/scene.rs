@@ -1,0 +1,35 @@
+//! # Scene
+//!
+//! Everything visible in the world: ground, sky, spacecraft and buildings.
+
+pub mod camera;
+mod cargo_model;
+mod finish;
+mod kit;
+mod lander_model;
+mod outpost;
+mod rocks;
+mod sky;
+pub mod surface;
+pub mod textures;
+
+pub use camera::FlightCamera;
+pub use finish::{Finish, Finishes};
+pub use kit::Kit;
+pub use lander_model::{LanderModel, ModelPart, THRUSTERS};
+
+use bevy::prelude::*;
+
+/// Builds and updates the visible world.
+pub fn plugin(app: &mut App) {
+    app.add_plugins((
+        finish::plugin,
+        camera::plugin,
+        sky::plugin,
+        surface::plugin,
+        rocks::plugin,
+        lander_model::plugin,
+        cargo_model::plugin,
+        outpost::plugin,
+    ));
+}

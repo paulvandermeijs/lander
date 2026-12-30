@@ -1,0 +1,246 @@
+//! Renders the game to image files, for checking how it looks.
+//!
+//! ```sh
+//! cargo run --release --example capture -- <scene> <output folder> [width]
+//! ```
+//!
+//! Scenes: `title`, `base`, `flight`, `landing`, `cargo`, `crash`, `over`,
+//! `outpost` for all of the base and `crates` for delivered cargo up close,
+//! optionally followed by a sector number, as in `flight:2`.
+
+use std::{path::PathBuf, time::Duration};
+
+use bevy::{
+    prelude::*,
+    render::view::screenshot::{Screenshot, save_to_disk},
+    time::TimeUpdateStrategy,
+};
+use bevy_rapier3d::prelude::Velocity;
+use lander::{
+    GameplayPlugin, PresentationPlugin, autopilot,
+    cargo::{Cargo, CargoState},
+    controls::Controls,
+    lander::{Lander, STANDING_HEIGHT, SpawnLander},
+    mission::{AppState, Mission, SectorStarted},
+    scene::{FlightCamera, camera::FixedView},
+    terrain::Terrain,
+};
+
+/// Frames for the renderer to compile its pipelines before anything counts.
+const WARM_UP: u32 = 40;
+
+#[derive(Resource)]
+struct Script {
+    scene: String,
+    sector: u32,
+    folder: PathBuf,
+    frame: u32,
+}
+
+impl Script {
+    fn picture(&self, frame: u32) -> PathBuf {
+        let (scene, sector) = (&self.scene, self.sector);
+        self.folder.join(format!("{scene}-{sector}-{frame:03}.png"))
+    }
+}
+
+fn main() -> AppExit {
+    let mut arguments = std::env::args().skip(1);
+    let scene = arguments.next().unwrap_or_else(|| "flight".into());
+    let folder = arguments.next().unwrap_or_else(|| "shots".into()).into();
+    let (scene, sector) = match scene.split_once(':') {
+        Some((scene, sector)) => (scene.to_string(), sector.parse().unwrap_or(1)),
+        None => (scene, 1),
+    };
+
+    let width: u32 = arguments
+        .next()
+        .and_then(|width| width.parse().ok())
+        .unwrap_or(1440);
+
+    let window = Window {
+        resolution: (width, width * 9 / 16).into(),
+        ..default()
+    };
+    let window = WindowPlugin {
+        primary_window: Some(window),
+        ..default()
+    };
+    let mut app = App::new();
+    if let Some(view) = fixed_view(&scene) {
+        app.insert_resource(view);
+    }
+    app.add_plugins((
+        DefaultPlugins.set(window),
+        GameplayPlugin,
+        PresentationPlugin,
+    ))
+    // The interface is laid out for the default window size.
+    .insert_resource(UiScale(width as f32 / 1440.0))
+    .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+        33,
+    )))
+    .insert_resource(Script {
+        scene,
+        sector,
+        folder,
+        frame: 0,
+    })
+    .add_systems(First, (direct, skip_unseen_frames).chain())
+    .add_systems(Update, (hide_instruments, stage_cargo))
+    .add_systems(FixedPreUpdate, fly)
+    .run()
+}
+
+/// Scenes that are not seen through the eyes of the player.
+fn fixed_view(scene: &str) -> Option<FixedView> {
+    let (eye, target) = match scene {
+        "outpost" => (Vec3::new(-3.0, 7.5, 37.0), Vec3::new(3.6, 3.4, -10.0)),
+        "crates" => (Vec3::new(12.2, 2.3, -0.6), Vec3::new(13.9, 0.85, -7.0)),
+        "tunnel" => (Vec3::new(9.0, 7.0, -4.0), Vec3::new(14.5, 3.4, -19.0)),
+        "dish" => (Vec3::new(2.0, 8.5, -8.0), Vec3::new(5.0, 7.7, -21.0)),
+        _ => return None,
+    };
+    Some(FixedView { eye, target })
+}
+
+fn hide_instruments(
+    fixed: Option<Res<FixedView>>,
+    mut roots: Query<&mut Visibility, (With<Node>, Without<ChildOf>)>,
+) {
+    if fixed.is_none() {
+        return;
+    }
+    for mut visibility in &mut roots {
+        *visibility = Visibility::Hidden;
+    }
+}
+
+/// Puts two crates on the forks and the others on the rack.
+fn stage_cargo(script: Res<Script>, mut cargo: Query<&mut Cargo>) {
+    let aboard = match script.scene.as_str() {
+        "outpost" => 2,
+        "crates" => 0,
+        _ => return,
+    };
+    for (slot, mut cargo) in cargo.iter_mut().enumerate() {
+        cargo.state = if slot < aboard {
+            CargoState::Aboard { slot }
+        } else {
+            CargoState::Delivered
+        };
+    }
+}
+
+/// Frames worth a picture in every scene.
+fn shots(scene: &str) -> &'static [u32] {
+    match scene {
+        "flight" => &[75],
+        "landing" => &[68],
+        "cargo" => &[72, 150],
+        "crash" => &[64, 85],
+        _ => &[60],
+    }
+}
+
+/// Steps through the scene and takes a picture of the interesting frames.
+fn direct(
+    mut commands: Commands,
+    mut script: ResMut<Script>,
+    mut next_state: ResMut<NextState<AppState>>,
+    mut mission: ResMut<Mission>,
+    mut started: MessageWriter<SectorStarted>,
+    mut spawn: MessageWriter<SpawnLander>,
+    mut landers: Query<(&mut Transform, &mut Velocity), With<Lander>>,
+    terrain: Option<Res<Terrain>>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    script.frame += 1;
+    let frame = script.frame;
+    let playing = script.scene != "title";
+    if frame == 3 && playing {
+        next_state.set(AppState::Playing);
+    }
+    if frame == 6 && script.sector > 1 {
+        mission.sector = script.sector;
+        commands.insert_resource(Terrain::new(script.sector));
+        started.write(SectorStarted);
+        spawn.write(SpawnLander);
+    }
+
+    // Start closer to the action than the base.
+    if frame == 12
+        && matches!(
+            script.scene.as_str(),
+            "flight" | "landing" | "cargo" | "crash"
+        )
+    {
+        let (Some(terrain), Ok((mut transform, mut velocity))) = (terrain, landers.single_mut())
+        else {
+            return;
+        };
+        let site = terrain.sites[1];
+        let (offset, height, speed) = match script.scene.as_str() {
+            "flight" => (-34.0, 26.0, Vec3::new(6.0, -0.5, 0.0)),
+            "landing" => (0.0, 11.0, Vec3::NEG_Y * 1.5),
+            "cargo" => (0.0, 3.0, Vec3::NEG_Y),
+            _ => (-9.0, 13.0, Vec3::new(5.0, -7.0, 0.0)),
+        };
+        transform.translation = Vec3::new(site.x + offset, site.y + STANDING_HEIGHT + height, 0.0);
+        velocity.linear = speed;
+    }
+    if script.scene == "over" && frame == WARM_UP {
+        next_state.set(AppState::GameOver);
+    }
+
+    let shots = shots(&script.scene);
+    if shots.contains(&frame) {
+        let path = script.picture(frame);
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(path));
+    }
+    // Pictures are written in the background.
+    let done = shots
+        .iter()
+        .all(|shot| *shot < frame && script.picture(*shot).exists());
+    if done && frame > shots[shots.len() - 1] + 40 {
+        exit.write(AppExit::Success);
+    }
+}
+
+/// Frames before the first picture that are drawn in full, so everything that
+/// builds up over time has settled.
+const LEAD_IN: u32 = 10;
+
+/// Draws the world only at the start, to compile the pipelines, and around
+/// the pictures. Without a graphics card a frame can take many seconds.
+fn skip_unseen_frames(script: Res<Script>, mut cameras: Query<&mut Camera, With<FlightCamera>>) {
+    let shots = shots(&script.scene);
+    let filming = shots[0].saturating_sub(LEAD_IN)..=shots[shots.len() - 1] + 1;
+    let seen = script.frame < 10 || filming.contains(&script.frame);
+    if !seen && script.frame < shots[0] {
+        // The pipelines compile in the background.
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    for mut camera in &mut cameras {
+        camera.is_active = seen;
+    }
+}
+
+/// Lets the autopilot fly every scene that isn't meant to end badly.
+fn fly(
+    script: Res<Script>,
+    terrain: Option<Res<Terrain>>,
+    landers: Query<(&Lander, &Transform, &Velocity)>,
+    mut controls: ResMut<Controls>,
+) {
+    let (Some(terrain), Ok((lander, transform, velocity))) = (terrain, landers.single()) else {
+        return;
+    };
+    *controls = Controls::default();
+    if script.frame > 12 && matches!(script.scene.as_str(), "flight" | "landing" | "cargo") {
+        let target = terrain.sites[1].x;
+        *controls = autopilot::fly(&terrain, lander, transform, velocity.linear, target);
+    }
+}

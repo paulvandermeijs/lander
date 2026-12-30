@@ -22,4 +22,7 @@ rm "$dist/lander_bg.wasm"
 sizes="$(stat --format=%s "$dist"/lander-*.wasm | paste -sd,)"
 sed "s|/\* SIZES \*/|$sizes|" web/index.html > "$dist/index.html"
 
+# The picture on the artifact's card and in link previews.
+cp web/thumb.jpg "$dist/"
+
 ls -l "$dist"

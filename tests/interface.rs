@@ -1,0 +1,157 @@
+//! Plays the game with its interface, without a graphics card or a window.
+
+use std::time::Duration;
+
+use bevy::{
+    prelude::*,
+    render::{
+        RenderPlugin,
+        settings::{RenderCreation, WgpuSettings},
+    },
+    time::TimeUpdateStrategy,
+    winit::WinitPlugin,
+};
+use lander::{
+    GameplayPlugin,
+    controls::Controls,
+    mission::{AppState, MissionEvent},
+    scene::camera,
+    ui::{self, Layout},
+};
+
+const FRAME: Duration = Duration::from_millis(50);
+
+/// The game at the title screen, in a window of this size.
+fn start(width: u32, height: u32, compact: bool) -> App {
+    let window = WindowPlugin {
+        primary_window: Some(Window {
+            resolution: (width, height).into(),
+            ..default()
+        }),
+        ..default()
+    };
+    let no_graphics_card = RenderPlugin {
+        render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
+            backends: None,
+            ..default()
+        })),
+        ..default()
+    };
+    let mut app = App::new();
+    app.add_plugins((
+        DefaultPlugins
+            .set(window)
+            .set(no_graphics_card)
+            .disable::<WinitPlugin>(),
+        GameplayPlugin,
+        camera::plugin,
+        ui::plugin,
+    ))
+    .insert_resource(Layout {
+        compact,
+        touch: compact,
+    })
+    .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME));
+    app.finish();
+    app.cleanup();
+    step(&mut app, 3);
+    app
+}
+
+fn step(app: &mut App, frames: u32) {
+    for _ in 0..frames {
+        app.update();
+    }
+}
+
+fn press(app: &mut App, key: KeyCode) {
+    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    keys.release_all();
+    // The start of a frame forgets which keys are new, so skip past it.
+    app.world_mut().commands().queue(move |world: &mut World| {
+        world.resource_mut::<ButtonInput<KeyCode>>().press(key);
+    });
+    app.world_mut().flush();
+    app.world_mut().run_schedule(Update);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+    step(app, 3);
+}
+
+/// All text the player can read, from top to bottom of the hierarchy.
+fn visible_text(app: &mut App) -> Vec<String> {
+    let mut query = app.world_mut().query::<(&Text, &InheritedVisibility)>();
+    query
+        .iter(app.world())
+        .filter(|(text, visibility)| visibility.get() && !text.is_empty())
+        .map(|(text, _)| text.0.clone())
+        .collect()
+}
+
+fn shows(app: &mut App, wanted: &str) -> bool {
+    visible_text(app).iter().any(|text| text == wanted)
+}
+
+#[test]
+fn message_disappears_completely() {
+    let mut app = start(1440, 810, false);
+    press(&mut app, KeyCode::Enter);
+    step(&mut app, 80);
+
+    app.world_mut().write_message(MissionEvent::CargoLoaded);
+    step(&mut app, 2);
+    let during = shows(&mut app, "CARGO ON BOARD");
+    step(&mut app, 80);
+    let after = shows(&mut app, "CARGO ON BOARD");
+
+    assert!(during);
+    assert!(!after);
+}
+
+#[test]
+fn h_key_leaves_only_the_values_for_landing() {
+    let mut app = start(1440, 810, false);
+    press(&mut app, KeyCode::Enter);
+    let before = shows(&mut app, "SCORE") && shows(&mut app, "ALTITUDE");
+
+    press(&mut app, KeyCode::KeyH);
+    let has_score = shows(&mut app, "SCORE");
+    let has_altitude = shows(&mut app, "ALTITUDE");
+    press(&mut app, KeyCode::KeyH);
+
+    assert!(before);
+    assert!(!has_score);
+    assert!(has_altitude);
+    assert!(shows(&mut app, "SCORE"));
+}
+
+#[test]
+fn every_screen_works_in_every_shape() {
+    for (width, height, compact) in [(1440, 810, false), (390, 844, true), (844, 390, true)] {
+        let mut app = start(width, height, compact);
+        assert!(shows(&mut app, "LANDER"));
+
+        press(&mut app, KeyCode::Enter);
+        app.world_mut().resource_mut::<Controls>().thrust = 1.0;
+        step(&mut app, 60);
+        assert!(shows(&mut app, "LANDERS"));
+        assert!(
+            visible_text(&mut app)
+                .iter()
+                .any(|text| text.starts_with("CARGO "))
+        );
+
+        press(&mut app, KeyCode::KeyP);
+        assert!(shows(&mut app, "PAUSED"));
+        press(&mut app, KeyCode::KeyP);
+        assert!(!shows(&mut app, "PAUSED"));
+
+        app.world_mut()
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::GameOver);
+        step(&mut app, 3);
+        assert!(shows(&mut app, "MISSION OVER"));
+        assert!(!shows(&mut app, "LANDERS"));
+    }
+}

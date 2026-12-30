@@ -62,7 +62,7 @@ impl Plugin for WebPlugin {
             })
             .add_systems(Startup, drop_second_smoothing);
         }
-        app.add_systems(PreUpdate, fit_interface)
+        app.add_systems(First, fit_interface)
             .add_systems(Update, limit_shadows)
             .add_systems(PostUpdate, environment::filter)
             .add_systems(Last, report);

@@ -1,17 +1,23 @@
 //! # Menus
 //!
-//! Title, pause and end of the game. The title and the end carry the crosses
-//! of the camera plate that mark every Apollo photograph.
+//! Title, pause and end of the game. The title is a sheet with the drawing of
+//! the lander; the others are tables on top of the view.
+
+mod title;
 
 use bevy::prelude::*;
 
-use super::{DIM, Layout, TEXT, label};
+use super::{
+    FAINT, INK, LINE, Layout, label,
+    sheet::{cells, cross, table},
+};
 use crate::mission::{AppState, Mission};
 
-const CONTROLS: [(&str, &str); 4] = [
+const CONTROLS: [(&str, &str); 5] = [
     ("UP / W / SPACE", "Main engine"),
     ("LEFT RIGHT / A D", "Turn"),
     ("DOWN / S", "Level out"),
+    ("H", "Minimize instruments"),
     ("ESC / P", "Pause"),
 ];
 
@@ -20,7 +26,7 @@ struct PauseScreen;
 
 /// Shows the menus and handles the keys that move between them.
 pub fn plugin(app: &mut App) {
-    app.add_systems(OnEnter(AppState::Title), spawn_title)
+    app.add_plugins(title::plugin)
         .add_systems(OnEnter(AppState::GameOver), spawn_game_over)
         .add_systems(
             Update,
@@ -62,57 +68,23 @@ fn toggle_pause(
         .spawn((
             PauseScreen,
             DespawnOnExit(AppState::Playing),
-            full_screen(JustifyContent::Center),
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.55)),
+            GlobalZIndex(2),
+            centered(),
+            BackgroundColor(INK.with_alpha(0.6)),
         ))
         .with_children(|parent| {
-            parent.spawn(label("PAUSED", 44.0, TEXT));
-            if layout.touch {
-                parent.spawn(label("TAP TO CONTINUE", 18.0, TEXT));
-            } else {
-                controls(parent);
-            }
-        });
-}
-
-fn spawn_title(mut commands: Commands, layout: Res<Layout>) {
-    let (padding, title) = if layout.compact {
-        (24, 64.0)
-    } else {
-        (56, 84.0)
-    };
-    commands
-        .spawn((
-            DespawnOnExit(AppState::Title),
-            Node {
-                padding: UiRect::all(px(padding)),
-                align_items: AlignItems::Start,
-                ..full_screen(JustifyContent::SpaceBetween)
-            },
-        ))
-        .with_children(|parent| {
-            fiducials(parent);
-            parent.spawn(column()).with_children(|heading| {
-                heading.spawn(label("LANDER", title, TEXT));
-                heading.spawn(label(
-                    "Land next to the cargo. Bring it back to base.",
-                    18.0,
-                    TEXT,
-                ));
-            });
-            parent.spawn(column()).with_children(|footer| {
+            panel(parent, 420.0).with_children(|panel| {
+                heading(panel, "PAUSED", 34.0);
                 if layout.touch {
-                    footer.spawn(label("TAP TO START", 20.0, TEXT));
+                    line(panel, "TAP TO CONTINUE", 18.0, LINE);
                 } else {
-                    footer.spawn(label("PRESS ENTER TO START", 20.0, TEXT));
-                    controls(footer);
+                    controls(panel);
                 }
             });
         });
 }
 
 fn spawn_game_over(mut commands: Commands, mission: Res<Mission>, layout: Res<Layout>) {
-    let title = if layout.compact { 40.0 } else { 56.0 };
     let hint = if layout.touch {
         "TAP TO FLY AGAIN"
     } else {
@@ -123,94 +95,98 @@ fn spawn_game_over(mut commands: Commands, mission: Res<Mission>, layout: Res<La
     commands
         .spawn((
             DespawnOnExit(AppState::GameOver),
-            full_screen(JustifyContent::Center),
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.4)),
+            centered(),
+            BackgroundColor(INK.with_alpha(0.35)),
         ))
         .with_children(|parent| {
-            fiducials(parent);
-            parent.spawn(label("MISSION OVER", title, TEXT));
-            parent.spawn(label(format!("SCORE {score:05}"), 30.0, TEXT));
-            parent.spawn(label(format!("BEST {best:05}"), 18.0, DIM));
-            parent.spawn(label(hint, 20.0, TEXT));
+            for (x, y) in [(20, 25), (80, 25), (20, 75), (80, 75)] {
+                cross(parent, percent(x), percent(y), 14.0);
+            }
+            panel(parent, 360.0).with_children(|panel| {
+                heading(panel, "MISSION OVER", 34.0);
+                pair(panel, "SCORE", &format!("{score:05}"), 26.0);
+                pair(panel, "BEST", &format!("{best:05}"), 26.0);
+                line(panel, hint, 18.0, LINE);
+            });
         });
 }
 
-fn full_screen(justify_content: JustifyContent) -> Node {
+fn centered() -> Node {
     Node {
         position_type: PositionType::Absolute,
         width: percent(100),
         height: percent(100),
-        flex_direction: FlexDirection::Column,
         align_items: AlignItems::Center,
-        justify_content,
-        row_gap: px(12),
+        justify_content: JustifyContent::Center,
         ..default()
     }
 }
 
-fn column() -> Node {
+/// A table in the middle of the screen.
+fn panel<'a>(parent: &'a mut ChildSpawnerCommands, width: f32) -> EntityCommands<'a> {
+    let node = Node {
+        width: px(width),
+        max_width: percent(92),
+
+        ..default()
+    };
+    parent.spawn(table(FlexDirection::Column, node))
+}
+
+fn cell() -> Node {
     Node {
-        flex_direction: FlexDirection::Column,
-        row_gap: px(10),
+        padding: UiRect::axes(px(18), px(8)),
+        align_items: AlignItems::Center,
         ..default()
     }
 }
 
-fn controls(parent: &mut ChildSpawnerCommands) {
-    parent
-        .spawn(Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: px(5),
-            margin: UiRect::top(px(16)),
-            ..default()
-        })
-        .with_children(|table| {
-            for (keys, action) in CONTROLS {
-                table
-                    .spawn(Node {
-                        column_gap: px(18),
-                        ..default()
-                    })
-                    .with_children(|row| {
-                        row.spawn((
-                            label(keys, 14.0, DIM),
-                            Node {
-                                width: px(170),
-                                ..default()
-                            },
-                        ));
-                        row.spawn(label(action, 14.0, TEXT));
-                    });
-            }
+fn heading(panel: &mut ChildSpawnerCommands, text: &str, size: f32) {
+    let node = Node {
+        justify_content: JustifyContent::Center,
+        ..cell()
+    };
+    panel
+        .spawn((node, BackgroundColor(INK)))
+        .with_child(label(text, size, LINE));
+}
+
+fn line(panel: &mut ChildSpawnerCommands, text: &str, size: f32, color: Color) {
+    panel
+        .spawn((cell(), BackgroundColor(INK)))
+        .with_child(label(text, size, color));
+}
+
+/// A row with a name and its value.
+fn pair(panel: &mut ChildSpawnerCommands, name: &str, value: &str, size: f32) {
+    let node = Node {
+        justify_content: JustifyContent::SpaceBetween,
+        ..cell()
+    };
+    panel
+        .spawn((node, BackgroundColor(INK)))
+        .with_children(|row| {
+            row.spawn(label(name, 15.0, FAINT));
+            row.spawn(label(value, size, LINE));
         });
 }
 
-/// The grid of small crosses from the glass plate in the lunar cameras.
-fn fiducials(parent: &mut ChildSpawnerCommands) {
-    const ARM: f32 = 11.0;
-    let ink = BackgroundColor(Color::srgba(0.75, 0.74, 0.7, 0.4));
-    for column in 1..=5_u8 {
-        for row in 1..=3_u8 {
-            let left = percent(f32::from(column) * 100.0 / 6.0);
-            let top = percent(f32::from(row) * 25.0);
-            for (width, height) in [(ARM * 2.0, 1.0), (1.0, ARM * 2.0)] {
-                parent.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left,
-                        top,
-                        width: px(width),
-                        height: px(height),
-                        margin: UiRect {
-                            left: px(-width / 2.0),
-                            top: px(-height / 2.0),
-                            ..default()
-                        },
-                        ..default()
-                    },
-                    ink,
-                ));
-            }
-        }
+fn controls(panel: &mut ChildSpawnerCommands) {
+    for (keys, action) in CONTROLS {
+        panel
+            .spawn(cells(FlexDirection::Row, Node::default()))
+            .with_children(|row| {
+                let texts = [(keys, px(190), 0.0), (action, px(0), 1.0)];
+                for (text, width, grow) in texts {
+                    let node = Node {
+                        width,
+                        flex_grow: grow,
+                        padding: UiRect::axes(px(18), px(6)),
+                        ..cell()
+                    };
+                    row.spawn((node, BackgroundColor(INK)))
+                        .with_child(label(text, 15.0, LINE));
+                }
+            });
     }
 }

@@ -8,7 +8,7 @@ use rand::{RngExt, SeedableRng, rngs::SmallRng};
 pub const SITE_RADIUS: f32 = 9.0;
 
 /// Smallest distance between two sites.
-const MIN_SPACING: f32 = 58.0;
+pub const MIN_SPACING: f32 = 58.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SiteKind {

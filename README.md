@@ -23,12 +23,13 @@ minutes; later builds are quick.
 cargo run --release
 ```
 
-| Key                      | Action      |
-| ------------------------ | ----------- |
-| `Up`, `W` or `Space`     | Main engine |
-| `Left` `Right`, `A` `D`  | Turn        |
-| `Down` or `S`            | Level out   |
-| `Esc` or `P`             | Pause       |
+| Key                     | Action                              |
+| ----------------------- | ----------------------------------- |
+| `Up`, `W` or `Space`    | Main engine                         |
+| `Left` `Right`, `A` `D` | Turn                                |
+| `Down` or `S`           | Level out                           |
+| `H`                     | Minimize or restore the instruments |
+| `Esc` or `P`            | Pause                               |
 
 Build the browser version into `web/dist`. It needs `wasm-bindgen` in the
 version that `Cargo.lock` names:

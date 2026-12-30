@@ -1,16 +1,20 @@
 //! Renders the game to image files, for checking how it looks.
 //!
 //! ```sh
-//! cargo run --release --example capture -- <scene> <output folder> [width]
+//! cargo run --release --example capture -- <scene> <output folder> [width] [look]
 //! ```
 //!
-//! Scenes: `title`, `base`, `flight`, `landing`, `cargo`, `crash`, `over`,
+//! Scenes: `title`, `base`, `flight`, `landing`, `cargo`, `crash`, `over`, `paused`,
 //! `outpost` for all of the base and `crates` for delivered cargo up close,
 //! optionally followed by a sector number, as in `flight:2`.
+//!
+//! Looks: `wide`, `minimized`, or `tall` and `low` for a phone held upright and
+//! on its side. Add `-minimized` to the last two for the small instruments.
 
 use std::{path::PathBuf, time::Duration};
 
 use bevy::{
+    input::InputSystems,
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
     time::TimeUpdateStrategy,
@@ -24,6 +28,7 @@ use lander::{
     mission::{AppState, Mission, SectorStarted},
     scene::{FlightCamera, camera::FixedView},
     terrain::Terrain,
+    ui::{Layout, Minimized},
 };
 
 /// Frames for the renderer to compile its pipelines before anything counts.
@@ -57,9 +62,23 @@ fn main() -> AppExit {
         .next()
         .and_then(|width| width.parse().ok())
         .unwrap_or(1440);
+    let look = arguments.next().unwrap_or_else(|| "wide".into());
+    // The size the interface is laid out for.
+    let nominal = match look.trim_end_matches("-minimized") {
+        "tall" => Vec2::new(390.0, 844.0),
+        "low" => Vec2::new(844.0, 390.0),
+        _ => Vec2::new(1440.0, 810.0),
+    };
+    let scale = width as f32 / nominal.x;
+    let height = (nominal.y * scale) as u32;
+    let compact = nominal.x < 1000.0;
+    let layout = Layout {
+        compact,
+        touch: compact,
+    };
 
     let window = Window {
-        resolution: (width, width * 9 / 16).into(),
+        resolution: (width, height).into(),
         ..default()
     };
     let window = WindowPlugin {
@@ -75,8 +94,9 @@ fn main() -> AppExit {
         GameplayPlugin,
         PresentationPlugin,
     ))
-    // The interface is laid out for the default window size.
-    .insert_resource(UiScale(width as f32 / 1440.0))
+    .insert_resource(UiScale(scale))
+    .insert_resource(layout)
+    .insert_resource(Minimized(look.ends_with("minimized")))
     .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
         33,
     )))
@@ -87,6 +107,7 @@ fn main() -> AppExit {
         frame: 0,
     })
     .add_systems(First, (direct, skip_unseen_frames).chain())
+    .add_systems(PreUpdate, pause.after(InputSystems))
     .add_systems(Update, (hide_instruments, stage_cargo))
     .add_systems(FixedPreUpdate, fly)
     .run()
@@ -113,6 +134,13 @@ fn hide_instruments(
     }
     for mut visibility in &mut roots {
         *visibility = Visibility::Hidden;
+    }
+}
+
+/// Presses the key for the pause screen.
+fn pause(script: Res<Script>, mut keys: ResMut<ButtonInput<KeyCode>>) {
+    if script.scene == "paused" && script.frame == WARM_UP {
+        keys.press(KeyCode::KeyP);
     }
 }
 

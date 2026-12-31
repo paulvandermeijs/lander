@@ -10,12 +10,12 @@ use rand::RngExt;
 use super::particles::{Cloud, Particle, Particles};
 use crate::{
     lander::{Lander, STANDING_HEIGHT, SmoothPose},
-    scene::{LanderModel, THRUSTERS},
+    scene::{ENGINE_BELLS, LanderModel, THRUSTERS},
     terrain::Terrain,
 };
 
-/// Between the two engines, relative to the lander.
-const NOZZLE: Vec3 = Vec3::new(0.0, -2.05, 0.4);
+/// Light of all engines together at full throttle, in lumen.
+const GLOW: f32 = 26_000_000.0;
 
 #[derive(Component)]
 struct EngineGlow;
@@ -36,17 +36,20 @@ pub fn plugin(app: &mut App) {
 fn attach(mut commands: Commands, models: Query<Entity, Added<LanderModel>>) {
     for model in &models {
         commands.entity(model).with_children(|parent| {
-            parent.spawn((
-                EngineGlow,
-                PointLight {
-                    color: Color::srgb(1.0, 0.74, 0.46),
-                    intensity: 0.0,
-                    range: 45.0,
-                    radius: 0.3,
-                    ..default()
-                },
-                Transform::from_translation(NOZZLE - Vec3::Y * 0.6),
-            ));
+            for bell in ENGINE_BELLS {
+                let below = bell - Vec3::Y * (STANDING_HEIGHT + 0.6);
+                parent.spawn((
+                    EngineGlow,
+                    PointLight {
+                        color: Color::srgb(1.0, 0.74, 0.46),
+                        intensity: 0.0,
+                        range: 45.0,
+                        radius: 0.3,
+                        ..default()
+                    },
+                    Transform::from_translation(below),
+                ));
+            }
             parent.spawn((
                 LandingLight,
                 SpotLight {
@@ -73,7 +76,7 @@ fn animate_glow(
     let throttle = landers.single().map_or(0.0, |lander| lander.throttle);
     let flicker = plume::flicker(time.elapsed_secs(), 0.0);
     for mut light in &mut glows {
-        light.intensity = 26_000_000.0 * throttle * flicker;
+        light.intensity = GLOW / ENGINE_BELLS.len() as f32 * throttle * flicker;
     }
 }
 

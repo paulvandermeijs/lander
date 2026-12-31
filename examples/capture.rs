@@ -220,7 +220,7 @@ fn shots(scene: &str) -> &'static [u32] {
         "approach" => &APPROACH,
         "flight" => &[75],
         "landing" => &[68],
-        // The center engine alone, then with the outer ones.
+        // The engines as they start, then at full thrust.
         "burn" => &[53, 80],
         "cargo" => &[72, 150],
         "crash" => &[64, 85],

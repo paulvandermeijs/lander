@@ -18,25 +18,8 @@ use pieces::{CABIN, PIECES, Piston};
 /// these.
 pub const THRUSTERS: Vec3 = Vec3::new(2.6, 3.7, 1.6);
 
-/// One of the two engines.
-#[derive(Debug, Clone, Copy)]
-pub struct EngineBell {
-    /// Middle of the opening, above the footpads.
-    pub rim: Vec3,
-    pub radius: f32,
-}
-
-/// The engine in the middle and the one in front of it.
-pub const ENGINE_BELLS: [EngineBell; 2] = [
-    EngineBell {
-        rim: Vec3::new(-0.02, 0.71, -0.11),
-        radius: 0.56,
-    },
-    EngineBell {
-        rim: Vec3::new(0.08, 0.71, 1.59),
-        radius: 0.56,
-    },
-];
+/// Middle of the openings of the two engines, above the footpads.
+pub const ENGINE_BELLS: [Vec3; 2] = [Vec3::new(-0.02, 0.71, -0.11), Vec3::new(0.08, 0.71, 1.59)];
 
 /// Middle of the forks that carry the cargo, above the footpads.
 const FORKS: Vec3 = Vec3::new(0.0, 1.12, 2.7);
@@ -98,7 +81,7 @@ fn build(
                     }
                     if piece.name == CABIN {
                         part.with_children(|cabin| {
-                            cockpit::spawn(cabin, piece.center, &mut meshes, &finishes);
+                            cockpit::spawn(cabin, piece.center, &asset, &assets);
                         });
                     }
                 }

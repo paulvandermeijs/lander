@@ -1,6 +1,6 @@
 //! # Plume
 //!
-//! The exhaust below every engine of the lander.
+//! The exhaust below the engines of the lander, which share the thrust evenly.
 
 use bevy::{asset::RenderAssetUsages, light::NotShadowCaster, mesh::PrimitiveTopology, prelude::*};
 
@@ -9,25 +9,11 @@ use crate::{
     scene::{ENGINE_BELLS, LanderModel},
 };
 
-/// Throttle at which the outer engines start to add to the exhaust.
-const RING_START: f32 = 0.5;
-
-/// How fast the outer engines light up and die out, in output per second.
-const RING_RISE: f32 = 1.6;
-const RING_FALL: f32 = 5.0;
-
 #[derive(Component)]
 struct Plume {
-    source: Source,
     strength: f32,
     /// Shifts the flicker, so the engines don't pulse as one.
     phase: f32,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Source {
-    Center,
-    Ring,
 }
 
 /// Attaches a plume to every engine bell and lets it follow the throttle.
@@ -59,22 +45,13 @@ fn attach(
 
         for (index, bell) in ENGINE_BELLS.iter().enumerate() {
             // Just inside the bell, so no gap shows at the rim.
-            let exit = bell.rim + Vec3::Y * (0.05 - STANDING_HEIGHT);
+            let exit = *bell + Vec3::Y * (0.05 - STANDING_HEIGHT);
             let phase = index as f32 * 1.7;
-            let (source, layers) = if index == 0 {
-                (Source::Center, center_layers())
-            } else {
-                (Source::Ring, ring_layers(bell.radius))
-            };
 
             commands.entity(model).with_children(|parent| {
-                for (mesh, strength) in layers {
+                for (mesh, strength) in layers() {
                     parent.spawn((
-                        Plume {
-                            source,
-                            strength,
-                            phase,
-                        },
+                        Plume { strength, phase },
                         Mesh3d(meshes.add(mesh)),
                         MeshMaterial3d(material.clone()),
                         Transform::from_translation(exit).with_scale(Vec3::ZERO),
@@ -88,47 +65,22 @@ fn attach(
 
 /// A bright core inside a wide and faint sheath: without air the exhaust
 /// spreads out and hardly glows.
-fn center_layers() -> Vec<(Mesh, f32)> {
-    let core = plume_mesh(0.28, 0.5, 3.4, LinearRgba::new(1.0, 0.72, 0.42, 0.9));
-    let sheath = plume_mesh(0.62, 2.3, 7.5, LinearRgba::new(0.55, 0.45, 0.42, 0.16));
+fn layers() -> Vec<(Mesh, f32)> {
+    let core = plume_mesh(0.28, 0.5, 3.4, LinearRgba::new(1.0, 0.72, 0.42, 0.55));
+    let sheath = plume_mesh(0.62, 2.3, 7.5, LinearRgba::new(0.55, 0.45, 0.42, 0.11));
     vec![(core, 1.0), (sheath, 0.8)]
 }
 
-/// A short and weak core, so the center engine keeps the lead.
-fn ring_layers(radius: f32) -> Vec<(Mesh, f32)> {
-    let color = LinearRgba::new(1.0, 0.72, 0.42, 0.17);
-    let core = plume_mesh(radius * 0.6, radius * 0.9, 1.7, color);
-    vec![(core, 1.0)]
-}
-
-fn animate(
-    time: Res<Time>,
-    landers: Query<&Lander>,
-    mut plumes: Query<(&Plume, &mut Transform)>,
-    mut ring: Local<f32>,
-) {
+fn animate(time: Res<Time>, landers: Query<&Lander>, mut plumes: Query<(&Plume, &mut Transform)>) {
     let throttle = landers.single().map_or(0.0, |lander| lander.throttle);
     let clock = time.elapsed_secs();
-    *ring = follow_throttle(*ring, throttle, time.delta_secs());
 
     for (plume, mut transform) in &mut plumes {
-        let output = match plume.source {
-            Source::Center => throttle,
-            Source::Ring => *ring,
-        };
         let flicker = flicker(clock, plume.phase);
-        let length = output * flicker * plume.strength;
-        let width = output.sqrt() * (2.0 - flicker);
+        let length = throttle * flicker * plume.strength;
+        let width = throttle.sqrt() * (2.0 - flicker);
         transform.scale = Vec3::new(width, length, width);
     }
-}
-
-/// Output of the outer engines after `delta` seconds. A key gives full throttle
-/// almost at once, so they build up slowly and a short tap only shows the center.
-fn follow_throttle(ring: f32, throttle: f32, delta: f32) -> f32 {
-    let target = ((throttle - RING_START) / (1.0 - RING_START)).clamp(0.0, 1.0);
-    let change = (target - ring).clamp(-RING_FALL * delta, RING_RISE * delta);
-    ring + change
 }
 
 /// A cone below the nozzle that fades towards its end and its rim.
@@ -174,23 +126,4 @@ fn plume_mesh(start: f32, end: f32, length: f32, color: LinearRgba) -> Mesh {
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
     .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn outer_engines_stay_off_at_low_throttle() {
-        assert!(follow_throttle(0.0, 0.4, 1.0).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn outer_engines_light_up_after_the_center() {
-        let early = follow_throttle(0.0, 1.0, 0.1);
-        let late = follow_throttle(0.0, 1.0, 1.0);
-
-        assert!(early > 0.0 && early < 0.2);
-        assert!((late - 1.0).abs() < f32::EPSILON);
-    }
 }

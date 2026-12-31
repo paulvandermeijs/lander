@@ -10,7 +10,7 @@ use rand::RngExt;
 
 use super::particles::{Cloud, Particle, Particles};
 use crate::{
-    lander::{Lander, SmoothPose},
+    lander::{Lander, STANDING_HEIGHT, SmoothPose},
     scene::surface,
     terrain::Terrain,
 };
@@ -20,6 +20,9 @@ const REACH: f32 = 24.0;
 
 /// Particles per second at full thrust right above the ground.
 const RATE: f32 = 1_300.0;
+
+/// Between the two engines, relative to the lander.
+const NOZZLES: Vec3 = Vec3::new(0.03, 0.71 - STANDING_HEIGHT, 0.74);
 
 /// Blows dust while the engine runs near the ground.
 pub fn plugin(app: &mut App) {
@@ -43,7 +46,7 @@ fn blow_dust(
         return;
     };
     let exhaust = smooth.pose.rotation * Vec3::NEG_Y;
-    let nozzle = smooth.pose * Vec3::new(0.0, -2.0, 0.0);
+    let nozzle = smooth.turned() * NOZZLES;
     let Some(impact) = find_impact(&terrain, nozzle, exhaust) else {
         return;
     };

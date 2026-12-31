@@ -13,7 +13,7 @@ use lander::{
     GameplayPlugin, autopilot,
     cargo::{Cargo, CargoState},
     controls::Controls,
-    lander::{CrashReason, Lander, SpawnLander},
+    lander::{CrashReason, Lander, STANDING_HEIGHT, SpawnLander, Suspension},
     mission::{AppState, Mission, MissionEvent, SectorStarted},
     terrain::Terrain,
 };
@@ -153,7 +153,7 @@ fn ground_contact_is_reported_in_the_frame_the_legs_touch() {
 }
 
 #[test]
-fn a_landing_makes_contact_once_and_then_comes_to_rest() {
+fn a_landing_makes_contact_once_per_side_and_then_comes_to_rest() {
     let mut app = new_game();
 
     fly_to(&mut app, 1, 200.0, |app| {
@@ -166,12 +166,71 @@ fn a_landing_makes_contact_once_and_then_comes_to_rest() {
             log[..],
             [
                 MissionEvent::GroundContact { .. },
+                MissionEvent::GroundContact { .. },
                 MissionEvent::TouchedDown { site: Some(1), .. },
                 ..
             ]
         ),
         "events {log:?}"
     );
+}
+
+/// Drops the lander from the base with the given lean and descent, and returns
+/// the height of the hull and the compression of the legs in every frame.
+fn drop_lander(app: &mut App, lean: f32, descent: f32) -> Vec<(f32, Vec4)> {
+    let ground = app.world().resource::<Terrain>().sites[0].y;
+    let mut query = app
+        .world_mut()
+        .query_filtered::<(&mut Transform, &mut Velocity), With<Lander>>();
+    let (mut transform, mut velocity) = query
+        .single_mut(app.world_mut())
+        .expect("a lander on the base");
+    transform.translation.y += 1.0;
+    transform.rotation = Quat::from_rotation_z(lean);
+    velocity.linear = Vec3::NEG_Y * descent;
+
+    let mut query = app.world_mut().query::<(&Transform, &Suspension)>();
+    (0..480)
+        .map(|_| {
+            app.update();
+            let (transform, suspension) = query.single(app.world()).expect("lander survives");
+            let height = transform.translation.y - ground - STANDING_HEIGHT;
+            (height, suspension.compression)
+        })
+        .collect()
+}
+
+#[test]
+fn legs_give_way_on_a_hard_landing_and_spring_back() {
+    let mut app = new_game();
+
+    let motion = drop_lander(&mut app, 0.0, 0.8);
+
+    let deepest = motion.iter().map(|(height, _)| *height).fold(0.0, f32::min);
+    let (rest, legs) = motion[motion.len() - 1];
+    assert!(deepest < -0.15, "deepest {deepest}");
+    assert!(rest.abs() < 0.05, "rests at {rest}");
+    assert!(legs.min_element() > 0.15, "compressed by {legs}");
+    let (.., site) = lander(&mut app).expect("lander survives");
+    assert_eq!(site, Some(0));
+}
+
+#[test]
+fn a_leaning_lander_makes_contact_with_one_side_after_the_other() {
+    let mut app = new_game();
+
+    let motion = drop_lander(&mut app, 0.15, 0.5);
+
+    let contacts = &app.world().resource::<Log>().0;
+    let contacts = contacts
+        .iter()
+        .filter(|event| matches!(event, MissionEvent::GroundContact { .. }));
+    assert_eq!(contacts.count(), 2);
+    // The legs on the left are the last two.
+    let uneven = motion
+        .iter()
+        .any(|(_, legs)| legs.z > 0.1 && legs.x < 0.001);
+    assert!(uneven);
 }
 
 #[test]

@@ -8,6 +8,10 @@
 //! `outpost` for all of the base and `crates` for delivered cargo up close,
 //! optionally followed by a sector number, as in `flight:2`.
 //!
+//! The scenes `legs-soft`, `legs-hard` and `legs-lean` film a landing up close:
+//! they save every frame, for a video of 30 frames per second, and print when
+//! and how hard the feet meet the ground.
+//!
 //! Looks: `wide`, `minimized`, or `tall` and `low` for a phone held upright and
 //! on its side. Add `-minimized` to the last two for the small instruments.
 
@@ -25,7 +29,7 @@ use lander::{
     cargo::{Cargo, CargoState},
     controls::Controls,
     lander::{Lander, STANDING_HEIGHT, SpawnLander},
-    mission::{AppState, Mission, SectorStarted},
+    mission::{AppState, Mission, MissionEvent, SectorStarted},
     scene::{FlightCamera, camera::FixedView},
     terrain::Terrain,
     ui::{Layout, Minimized},
@@ -108,7 +112,10 @@ fn main() -> AppExit {
     })
     .add_systems(First, (direct, skip_unseen_frames).chain())
     .add_systems(PreUpdate, pause.after(InputSystems))
-    .add_systems(Update, (hide_instruments, stage_cargo))
+    .add_systems(
+        Update,
+        (hide_instruments, stage_cargo, drop_on_legs, report_contacts),
+    )
     .add_systems(FixedPreUpdate, fly)
     .run()
 }
@@ -116,6 +123,7 @@ fn main() -> AppExit {
 /// Scenes that are not seen through the eyes of the player.
 fn fixed_view(scene: &str) -> Option<FixedView> {
     let (eye, target) = match scene {
+        _ if scene.starts_with("legs") => (Vec3::new(3.6, 2.6, 17.5), Vec3::new(0.0, 3.6, 0.0)),
         "outpost" => (Vec3::new(-3.0, 7.5, 37.0), Vec3::new(3.6, 3.4, -10.0)),
         "crates" => (Vec3::new(12.2, 2.3, -0.6), Vec3::new(13.9, 0.85, -7.0)),
         "tunnel" => (Vec3::new(9.0, 7.0, -4.0), Vec3::new(14.5, 3.4, -19.0)),
@@ -160,9 +168,48 @@ fn stage_cargo(script: Res<Script>, mut cargo: Query<&mut Cargo>) {
     }
 }
 
+/// Lets go of the lander just above the base when the film starts.
+fn drop_on_legs(
+    script: Res<Script>,
+    mut landers: Query<(&mut Transform, &mut Velocity), With<Lander>>,
+) {
+    let (lean, height, descent) = match script.scene.as_str() {
+        "legs-soft" => (0.0, 0.5, 0.15),
+        "legs-hard" => (0.0, 1.3, 1.6),
+        "legs-lean" => (0.2, 1.7, 0.5),
+        _ => return,
+    };
+    if script.frame != WARM_UP {
+        return;
+    }
+    for (mut transform, mut velocity) in &mut landers {
+        transform.translation.y += height;
+        transform.rotation = Quat::from_rotation_z(lean);
+        velocity.linear = Vec3::NEG_Y * descent;
+    }
+}
+
+fn report_contacts(script: Res<Script>, mut events: MessageReader<MissionEvent>) {
+    for event in events.read() {
+        if let MissionEvent::GroundContact { speed } = event {
+            println!("contact in frame {} at {speed:.2} m/s", script.frame);
+        }
+    }
+}
+
 /// Frames worth a picture in every scene.
 fn shots(scene: &str) -> &'static [u32] {
+    const FILM: [u32; 110] = {
+        let mut frames = [WARM_UP; 110];
+        let mut index = 1;
+        while index < frames.len() {
+            frames[index] = frames[index - 1] + 1;
+            index += 1;
+        }
+        frames
+    };
     match scene {
+        _ if scene.starts_with("legs") => &FILM,
         "flight" => &[75],
         "landing" => &[68],
         // The center engine alone, then with the outer ones.

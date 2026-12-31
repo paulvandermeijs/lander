@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
 
-use super::{Lander, LanderCollider, Phase, Wreck, tilt, wreck};
+use super::{LEGS, Lander, LanderCollider, PAD_OFFSET, Phase, Suspension, Wreck, tilt, wreck};
 use crate::{
     mission::MissionEvent,
     terrain::{Ground, Terrain},
@@ -23,7 +23,7 @@ pub const MAX_TILT: f32 = 0.42;
 /// Seconds of standing still before a touchdown counts as a landing.
 const SETTLE_SECONDS: f32 = 0.5;
 
-/// Seconds off the ground before touching it counts as a new contact. Legs that
+/// Seconds off the ground before a foot counts as landing again. Legs that
 /// settle on a slope lose their grip for a moment.
 const FLIGHT_SECONDS: f32 = 0.25;
 
@@ -75,12 +75,14 @@ pub fn judge_impact(descent: f32, drift: f32, tilt: f32) -> Option<CrashReason> 
 
 pub(super) fn time_flight(time: Res<Time>, mut landers: Query<&mut Lander>) {
     for mut lander in &mut landers {
-        if !lander.touches_ground() {
-            lander.airborne += time.delta_secs();
+        for airborne in &mut lander.airborne {
+            *airborne += time.delta_secs();
         }
     }
 }
 
+/// Ends the flight when the hull, or a leg that can't give way any further,
+/// hits the ground too hard.
 pub(super) fn judge_contacts(
     mut commands: Commands,
     mut collisions: MessageReader<CollisionEvent>,
@@ -91,35 +93,28 @@ pub(super) fn judge_contacts(
     mut events: MessageWriter<MissionEvent>,
 ) {
     for collision in collisions.read() {
-        let (first, second, started) = match *collision {
-            CollisionEvent::Started(first, second, _) => (first, second, true),
-            CollisionEvent::Stopped(first, second, _) => (first, second, false),
+        let CollisionEvent::Started(first, second, _) = *collision else {
+            continue;
         };
-        let (part_entity, other) = if parts.contains(first) {
+        let (part, other) = if parts.contains(first) {
             (first, second)
         } else {
             (second, first)
         };
-        let Ok((part, parent)) = parts.get(part_entity) else {
+        let Ok((part, parent)) = parts.get(part) else {
             continue;
         };
         if !ground.contains(other) {
             continue;
         }
-        let Ok((_, mut lander, transform, _)) = landers.get_mut(parent.parent()) else {
+        let Ok((entity, lander, transform, _)) = landers.get(parent.parent()) else {
             continue;
         };
 
-        if !started {
-            lander.pads_down.remove(&part_entity);
-            continue;
-        }
-
         let velocity = lander.speed_before_step;
-        let lean = tilt(transform.rotation);
         let verdict = match part {
             LanderCollider::Hull => Some(CrashReason::HullContact),
-            LanderCollider::Pad => judge_impact(-velocity.y, velocity.x, lean),
+            LanderCollider::Foot => judge_impact(-velocity.y, velocity.x, tilt(transform.rotation)),
         };
         if let Some(reason) = verdict {
             let last_moments = Wreck {
@@ -130,28 +125,70 @@ pub(super) fn judge_contacts(
             };
             wreck(
                 &mut commands,
-                parent.parent(),
+                entity,
                 last_moments,
                 &mut wrecks,
                 &mut events,
             );
             break;
         }
-
-        if lander.pads_down.is_empty() {
-            let speed = velocity.length();
-            lander.touchdown_speed = speed;
-            if lander.airborne >= FLIGHT_SECONDS {
-                events.write(MissionEvent::GroundContact { speed });
-            }
-            lander.airborne = 0.0;
-        }
-        lander.pads_down.insert(part_entity);
     }
 
     for (_, mut lander, _, velocity) in &mut landers {
         lander.speed_before_step = velocity.linear;
         lander.spin_before_step = velocity.angular.z;
+    }
+}
+
+/// Judges feet that reach the ground, before their springs slow the lander.
+pub(super) fn land_on_feet(
+    mut commands: Commands,
+    mut landers: Query<(Entity, &mut Lander, &Suspension, &Transform, &Velocity)>,
+    mut wrecks: MessageWriter<Wreck>,
+    mut events: MessageWriter<MissionEvent>,
+) {
+    for (entity, mut lander, suspension, transform, velocity) in &mut landers {
+        let was_flying = !lander.touches_ground();
+        let was_grounded = std::mem::replace(&mut lander.grounded, suspension.touching);
+        let landing = (0..LEGS.len()).any(|leg| suspension.touching[leg] && !was_grounded[leg]);
+
+        let Velocity { linear, angular } = *velocity;
+        let lean = tilt(transform.rotation);
+        let verdict = judge_impact(-linear.y, linear.x, lean).filter(|_| landing);
+        if let Some(reason) = verdict {
+            let last_moments = Wreck {
+                pose: *transform,
+                velocity: linear,
+                spin: angular.z,
+                reason,
+            };
+            wreck(
+                &mut commands,
+                entity,
+                last_moments,
+                &mut wrecks,
+                &mut events,
+            );
+            continue;
+        }
+
+        if was_flying && landing {
+            lander.touchdown_speed = linear.length();
+        }
+        // The front and the back foot on one side land together.
+        for (side, direction) in [Vec3::NEG_X, Vec3::X].into_iter().enumerate() {
+            let touches = (0..LEGS.len())
+                .any(|leg| suspension.touching[leg] && LEGS[leg].x * direction.x > 0.0);
+            if !touches {
+                continue;
+            }
+            if lander.airborne[side] >= FLIGHT_SECONDS {
+                let arm = transform.rotation * direction * PAD_OFFSET;
+                let speed = foot_descent(linear, angular.z, arm);
+                events.write(MissionEvent::GroundContact { speed });
+            }
+            lander.airborne[side] = 0.0;
+        }
     }
 }
 
@@ -172,9 +209,9 @@ pub(super) fn settle(
         }
 
         let still = velocity.linear.length() < 0.15 && velocity.angular.length() < 0.05;
-        // The body can't pitch, so on uneven ground only the front or the back
-        // pair of legs may touch.
-        let standing = lander.pads_down.len() >= 2;
+        // The body can't pitch, so on rough ground a leg may be too short to
+        // reach.
+        let standing = lander.grounded.iter().filter(|down| **down).count() >= 2;
         if !(still && standing && lander.throttle < 0.05) {
             lander.resting = 0.0;
             continue;
@@ -221,5 +258,30 @@ pub(super) fn give_up_when_stranded(
             &mut wrecks,
             &mut events,
         );
+    }
+}
+
+// Helper functions
+
+/// How fast a foot comes down, which differs per side for a turning lander.
+fn foot_descent(velocity: Vec3, spin: f32, arm: Vec3) -> f32 {
+    let foot = velocity + Vec3::Z.cross(arm) * spin;
+    (-foot.y).max(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn side_that_swings_down_lands_harder() {
+        let falling = Vec3::NEG_Y;
+        let right = Vec3::X * PAD_OFFSET;
+
+        let down = foot_descent(falling, -0.3, right);
+        let up = foot_descent(falling, -0.3, -right);
+
+        assert!(down > 1.5);
+        assert!(up < 0.5);
     }
 }

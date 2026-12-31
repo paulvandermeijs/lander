@@ -48,17 +48,19 @@ pub fn alarm() -> Vec<u8> {
     encode(tone(&pattern, 0.2))
 }
 
-/// Thud of the legs meeting the ground. The knock marks the moment itself, and
-/// small speakers can't play the low part.
-pub fn thud() -> Vec<u8> {
-    let low = burst(0.5, 160.0, 9.0, 5);
-    let knock = burst(0.5, 900.0, 32.0, 8);
-    let samples = low
+/// Thump of feet meeting the ground: a drum-like note that drops in pitch. The
+/// dull knock keeps it audible on small speakers, which can't play the note.
+pub fn thump() -> Vec<u8> {
+    let note = drop_in_pitch(0.45, (135.0, 48.0), 11.0);
+    let soil = burst(0.45, 220.0, 14.0, 5);
+    let knock = burst(0.45, 420.0, 45.0, 8);
+    let samples = note
         .iter()
+        .zip(&soil)
         .zip(&knock)
-        .map(|(low, knock)| low * 0.8 + knock)
+        .map(|((note, soil), knock)| (note * 1.3 + soil * 0.35 + knock * 0.4).tanh())
         .collect();
-    encode(normalise(samples, 0.7))
+    encode(normalise(samples, 0.9))
 }
 
 /// The end of a lander.
@@ -119,6 +121,20 @@ fn burst(seconds: f32, cutoff: f32, decay: f32, seed: u64) -> Vec<f32> {
             let time = index as f32 / SAMPLE_RATE as f32;
             let attack = (time * 400.0).min(1.0);
             sample * attack * (-decay * time).exp()
+        })
+        .collect()
+}
+
+/// A note that falls from the first to the second frequency and dies out.
+fn drop_in_pitch(seconds: f32, (from, to): (f32, f32), decay: f32) -> Vec<f32> {
+    let length = (seconds * SAMPLE_RATE as f32) as usize;
+    let mut phase = 0.0;
+    (0..length)
+        .map(|index| {
+            let time = index as f32 / SAMPLE_RATE as f32;
+            let frequency = to + (from - to) * (-28.0 * time).exp();
+            phase += frequency / SAMPLE_RATE as f32;
+            (phase * TAU).sin() * (-decay * time).exp()
         })
         .collect()
 }
@@ -192,8 +208,8 @@ mod tests {
     }
 
     #[test]
-    fn thud_is_loudest_right_at_the_contact() {
-        let bytes = thud();
+    fn thump_is_loudest_right_at_the_contact() {
+        let bytes = thump();
         let samples = bytes[44..]
             .as_chunks::<2>()
             .0
@@ -203,7 +219,7 @@ mod tests {
         let (loudest, _) = samples
             .enumerate()
             .max_by_key(|(_, sample)| *sample)
-            .expect("the thud has samples");
+            .expect("the thump has samples");
 
         assert!(loudest < SAMPLE_RATE as usize / 40, "sample {loudest}");
     }

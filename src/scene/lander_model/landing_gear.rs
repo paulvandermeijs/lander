@@ -1,12 +1,11 @@
 //! # Landing gear
 //!
-//! The base with its engines, cargo forks and legs.
+//! The base with its engines and cargo forks.
 
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use crate::lander::PAD_OFFSET;
 use crate::scene::{Finish, Kit};
 
 /// One engine of the cluster.
@@ -66,40 +65,6 @@ pub(super) fn engines(kit: &mut Kit, origin: Vec3) {
     for bell in engine_bells() {
         engine(kit, origin + bell.rim, bell.radius, bell.length);
     }
-}
-
-pub(super) fn leg(kit: &mut Kit, origin: Vec3, x: f32, z: f32) {
-    let spread = Vec3::new(x, 0.0, z);
-    let hip = origin + spread * 1.3 + Vec3::Y * 2.2;
-    let ankle = origin + spread * PAD_OFFSET + Vec3::Y * 0.2;
-    let along = |t: f32| hip.lerp(ankle, t);
-
-    kit.pipe(Finish::White, &[along(0.0), along(0.6)], 0.115);
-    kit.pipe(Finish::SatinGold, &[along(0.6), along(1.0)], 0.075);
-    for t in [0.03, 0.57] {
-        kit.capped_tube(Finish::Steel, along(t), along(t + 0.04), 0.14, 24);
-    }
-
-    let knee = along(0.6);
-    let sideways = Vec3::new(-z, 0.0, x) * x * z;
-    for side in [-1.0, 1.0] {
-        let root = origin + spread * 0.95 + Vec3::Y * 1.72 + sideways * side * 0.75;
-        kit.pipe(Finish::Steel, &[root, knee], 0.05);
-    }
-
-    // Footpad, a shallow round dish with a ball joint.
-    let pad = Transform::from_translation(origin + spread * PAD_OFFSET);
-    let dish = [
-        (0.0, 0.0),
-        (0.3, 0.0),
-        (0.44, 0.05),
-        (0.5, 0.14),
-        (0.48, 0.15),
-        (0.4, 0.09),
-        (0.0, 0.08),
-    ];
-    kit.revolve(Finish::SatinGold, pad, &dish, 48);
-    kit.ball(Finish::Steel, ankle, 0.13);
 }
 
 // Helper functions

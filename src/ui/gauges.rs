@@ -8,7 +8,8 @@ use bevy_rapier3d::prelude::Velocity;
 use crate::{
     cargo::{CAPACITY, Cargo, CargoState},
     lander::{
-        Lander, MAX_DESCENT_SPEED, MAX_DRIFT_SPEED, MAX_TILT, STANDING_HEIGHT, SmoothPose, tilt,
+        EXTENSION, Lander, MAX_DESCENT_SPEED, MAX_DRIFT_SPEED, MAX_TILT, STANDING_HEIGHT,
+        SmoothPose, tilt,
     },
     mission::Mission,
     terrain::Terrain,
@@ -162,7 +163,7 @@ pub fn measure(
     let flight = lander.map(|(lander, smooth, velocity)| {
         let position = smooth.pose.translation;
         let ground = terrain.height(position.x, 0.0);
-        let altitude = (position.y - ground - STANDING_HEIGHT).max(0.0);
+        let altitude = (position.y - ground - STANDING_HEIGHT - EXTENSION).max(0.0);
         Flight {
             altitude,
             climb: velocity.linear.y,

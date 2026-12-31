@@ -4,8 +4,7 @@
 
 mod contact;
 mod flight;
-
-use std::collections::HashSet;
+mod suspension;
 
 use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
@@ -16,8 +15,10 @@ use crate::{
 };
 
 pub use contact::{CrashReason, MAX_DESCENT_SPEED, MAX_DRIFT_SPEED, MAX_TILT, judge_impact};
+pub use suspension::{EXTENSION, LEGS, Suspension, TRAVEL};
 
-/// Height of the centre of mass above the ground when standing on level ground.
+/// Height of the centre of mass above level ground when standing with a full
+/// tank. The legs hang `EXTENSION` lower in flight.
 pub const STANDING_HEIGHT: f32 = 2.6;
 
 /// Horizontal distance of the footpads from the centre, along both axes.
@@ -35,10 +36,12 @@ pub struct Lander {
     /// Mass of the cargo on board in kilograms.
     pub payload: f32,
     pub phase: Phase,
-    pads_down: HashSet<Entity>,
+    /// Which feet stood on the ground after the last step, in the order of
+    /// `LEGS`.
+    grounded: [bool; 4],
     resting: f32,
-    /// Seconds since the last footpad left the ground.
-    airborne: f32,
+    /// Seconds since the feet on the left and on the right left the ground.
+    airborne: [f32; 2],
     speed_before_step: Vec3,
     spin_before_step: f32,
     touchdown_speed: f32,
@@ -57,7 +60,7 @@ pub enum Phase {
 impl Lander {
     /// Whether at least one footpad touches the ground.
     pub fn touches_ground(&self) -> bool {
-        !self.pads_down.is_empty()
+        self.grounded.contains(&true)
     }
 
     /// The site the lander is standing on, if any.
@@ -75,9 +78,9 @@ impl Lander {
             turning: 0.0,
             payload: 0.0,
             phase: Phase::Flying,
-            pads_down: HashSet::new(),
+            grounded: [false; 4],
             resting: 0.0,
-            airborne: 0.0,
+            airborne: [0.0; 2],
             speed_before_step: Vec3::ZERO,
             spin_before_step: 0.0,
             touchdown_speed: 0.0,
@@ -109,7 +112,8 @@ pub struct SmoothPose {
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 enum LanderCollider {
-    Pad,
+    /// Foot of a leg that can't give way any further.
+    Foot,
     Hull,
 }
 
@@ -123,7 +127,12 @@ pub fn plugin(app: &mut App) {
         .add_message::<Wreck>()
         .add_systems(
             FixedUpdate,
-            (flight::steer, flight::burn, flight::update_mass)
+            (
+                flight::steer,
+                suspension::push,
+                flight::burn,
+                flight::update_mass,
+            )
                 .chain()
                 .before(PhysicsSet::SyncBackend),
         )
@@ -132,6 +141,8 @@ pub fn plugin(app: &mut App) {
             (
                 contact::time_flight,
                 contact::judge_contacts,
+                suspension::feel_ground,
+                contact::land_on_feet,
                 contact::settle,
                 contact::give_up_when_stranded,
                 record_pose,
@@ -142,7 +153,13 @@ pub fn plugin(app: &mut App) {
         )
         .add_systems(
             Update,
-            (spawn, interpolate_pose, flight::warn_low_fuel).chain(),
+            (
+                spawn,
+                interpolate_pose,
+                suspension::interpolate,
+                flight::warn_low_fuel,
+            )
+                .chain(),
         )
         .add_systems(OnExit(AppState::Playing), release_controls);
 }
@@ -163,7 +180,7 @@ fn spawn(
     }
 
     let base = terrain.sites[0];
-    let pose = Transform::from_xyz(base.x, base.y + STANDING_HEIGHT + 0.15, 0.0);
+    let pose = Transform::from_xyz(base.x, base.y + STANDING_HEIGHT, 0.0);
     let body = (
         RigidBody::Dynamic,
         LockedAxes::TRANSLATION_LOCKED_Z
@@ -185,13 +202,16 @@ fn spawn(
         .spawn((
             Name::new("Lander"),
             Lander::new(),
+            Suspension::at_rest(),
             pose,
             smooth_pose,
             Visibility::default(),
             body,
         ))
         .with_children(|parent| {
-            for (offset, collider, part) in colliders() {
+            let hull = hull().map(|shape| (LanderCollider::Hull, shape));
+            let stops = suspension::stops().map(|shape| (LanderCollider::Foot, shape));
+            for (part, (offset, collider)) in hull.into_iter().chain(stops) {
                 parent.spawn((
                     part,
                     collider,
@@ -205,27 +225,19 @@ fn spawn(
         });
 }
 
-fn colliders() -> Vec<(Transform, Collider, LanderCollider)> {
-    // Engines and base, the ring of tanks and the round cabin.
-    let hull = [
+/// Engines and base, the ring of tanks and the round cabin.
+fn hull() -> [(Transform, Collider); 3] {
+    [
         (1.45, Collider::cylinder(0.7, 1.62)),
         (3.6, Collider::cylinder(1.45, 2.05)),
         (6.2, Collider::ball(1.05)),
-    ];
-    let hull = hull.map(|(height, shape)| {
-        let center = Transform::from_xyz(0.0, height - STANDING_HEIGHT, 0.0);
-        (center, shape, LanderCollider::Hull)
-    });
-    let corners = [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)];
-    let pads = corners.map(|(x, z)| {
+    ]
+    .map(|(height, shape)| {
         (
-            Transform::from_xyz(x * PAD_OFFSET, 0.1 - STANDING_HEIGHT, z * PAD_OFFSET),
-            Collider::round_cylinder(0.05, 0.4, 0.05),
-            LanderCollider::Pad,
+            Transform::from_xyz(0.0, height - STANDING_HEIGHT, 0.0),
+            shape,
         )
-    });
-
-    hull.into_iter().chain(pads).collect()
+    })
 }
 
 fn record_pose(mut landers: Query<(&Transform, &mut SmoothPose)>) {

@@ -50,7 +50,7 @@ pub struct Mission {
 /// Something worth telling the player about.
 #[derive(Message, Debug, Clone, Copy, PartialEq)]
 pub enum MissionEvent {
-    /// The first footpad met the ground, at `speed`.
+    /// The feet on one side met the ground, coming down at `speed`.
     GroundContact {
         speed: f32,
     },

@@ -5,6 +5,7 @@
 
 mod cabin;
 mod landing_gear;
+mod legs;
 mod tanks;
 
 use bevy::prelude::*;
@@ -32,8 +33,10 @@ pub struct ModelPart {
 
 /// Builds the model for every new lander and keeps it in place.
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, build)
-        .add_systems(PostUpdate, follow_body.before(TransformSystems::Propagate));
+    app.add_systems(Update, build).add_systems(
+        PostUpdate,
+        (follow_body, legs::follow_suspension).before(TransformSystems::Propagate),
+    );
 }
 
 // Helper functions
@@ -66,6 +69,11 @@ fn build(
                             ModelPart { half_extents },
                         ))
                         .with_children(|part| kit.spawn(part, &mut meshes, &finishes));
+                }
+                for piece in legs::pieces() {
+                    parent
+                        .spawn((piece, piece.pose(0.0), Visibility::default(), piece.size()))
+                        .with_children(|part| piece.model().spawn(part, &mut meshes, &finishes));
                 }
             });
     }
@@ -112,11 +120,6 @@ fn parts() -> Vec<Part> {
     }
     for (x, z) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
         let side = Vec3::new(x, 1.0, z);
-        let center = Vec3::new(2.6, 1.5, 2.6) * side;
-        let half = Vec3::new(0.4, 1.3, 0.4);
-        parts.push(part(center, half, |kit, origin| {
-            landing_gear::leg(kit, origin, x, z);
-        }));
         parts.push(part(THRUSTERS * side, Vec3::splat(0.25), |kit, origin| {
             cabin::thrusters(kit, origin, side);
         }));

@@ -15,7 +15,7 @@ struct Sounds {
     beep: Handle<AudioSource>,
     chime: Handle<AudioSource>,
     alarm: Handle<AudioSource>,
-    thud: Handle<AudioSource>,
+    thump: Handle<AudioSource>,
     explosion: Handle<AudioSource>,
 }
 
@@ -55,7 +55,7 @@ fn prepare(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>) {
         beep: add(synth::radio_beep()),
         chime: add(synth::chime()),
         alarm: add(synth::alarm()),
-        thud: add(synth::thud()),
+        thump: add(synth::thump()),
         explosion: add(synth::explosion()),
     });
 }
@@ -66,13 +66,16 @@ fn play_events(
     sounds: Res<Sounds>,
 ) {
     for event in events.read() {
-        let mut volume = 1.0;
+        let mut playback = PlaybackSettings::DESPAWN;
         let sound = match event {
             MissionEvent::GroundContact { speed } => {
-                volume = 0.4 + 0.6 * (speed / MAX_DESCENT_SPEED).min(1.0);
-                &sounds.thud
+                let (volume, pitch) = thump_settings(*speed);
+                playback = playback
+                    .with_volume(Volume::Linear(volume))
+                    .with_speed(pitch);
+                &sounds.thump
             }
-            // The thud already sounded when the legs met the ground.
+            // The thump already sounded when the legs met the ground.
             MissionEvent::TouchedDown { .. } => continue,
             MissionEvent::LiftedOff | MissionEvent::CargoLoaded => &sounds.beep,
             MissionEvent::SoftLanding(_)
@@ -81,11 +84,16 @@ fn play_events(
             MissionEvent::FuelLow | MissionEvent::Crashed(CrashReason::Stranded) => &sounds.alarm,
             MissionEvent::Crashed(_) => &sounds.explosion,
         };
-        commands.spawn((
-            AudioPlayer(sound.clone()),
-            PlaybackSettings::DESPAWN.with_volume(Volume::Linear(volume)),
-        ));
+        commands.spawn((AudioPlayer(sound.clone()), playback));
     }
+}
+
+/// Volume and playback speed for feet that come down at `speed`. A soft
+/// touchdown is much quieter and a little deeper than a hard one. Both sides
+/// often land at once, so together they add up to full volume.
+fn thump_settings(speed: f32) -> (f32, f32) {
+    let force = (speed / MAX_DESCENT_SPEED).clamp(0.0, 1.0);
+    (0.04 + 0.5 * force, 0.85 + 0.25 * force)
 }
 
 fn follow_engines(
@@ -108,5 +116,19 @@ fn follow_engines(
             1.0 - (-14.0 * time.delta_secs()).exp()
         };
         sink.set_volume(Volume::Linear(current.lerp(target, blend)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn soft_touchdown_is_far_quieter_than_a_hard_one() {
+        let (soft, _) = thump_settings(0.5);
+        let (hard, _) = thump_settings(MAX_DESCENT_SPEED);
+
+        assert!(hard > soft * 4.0);
+        assert!(soft > 0.0);
     }
 }

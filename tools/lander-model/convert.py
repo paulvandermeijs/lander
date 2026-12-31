@@ -6,6 +6,7 @@ Cuts the pistons out of the legs, reduces the number of triangles and bakes the
 look of the original into one set of textures. Prints the table of pieces for
 src/scene/lander_model/pieces.rs. Needs the Python packages bpy, numpy and pillow.
 """
+import json
 import math
 import sys
 import time
@@ -209,8 +210,15 @@ for index, name in enumerate(lows):
     half = (corners.max(0) - corners.min(0)) / 2 * SCALE
     low.data.transform(Matrix.Scale(SCALE, 4) @ Matrix.Translation(-Vector(middle)))
     middle = middle * SCALE
+    low.location = middle
     low.name = low.data.name = f"{index:02}_{name}"
     print(f"PIECE {name} ({middle[0]:.3f}, {middle[2]:.3f}, {-middle[1]:.3f}) "
           f"({half[0]:.3f}, {half[2]:.3f}, {half[1]:.3f})")
+# The next step paints the legs by their shape.
+legs = {}
+for side, (point, axis) in LEGS.items():
+    legs[side] = {"point": list(zup(point) * SCALE), "axis": list(zup(axis).normalized())}
+with open(f"{OUT}/legs.json", "w") as file:
+    json.dump(legs, file)
 bpy.ops.wm.save_as_mainfile(filepath=f"{OUT}/low.blend")
 log("done")

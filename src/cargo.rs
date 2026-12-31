@@ -295,7 +295,7 @@ fn refuel(time: Res<Time>, mut landers: Query<&mut Lander>) {
 
 /// Puts every crate where its state says it is.
 fn place_cargo(landers: Query<&SmoothPose>, mut cargo: Query<(&Cargo, &mut Transform)>) {
-    let pose = landers.single().ok().map(|smooth| smooth.pose);
+    let pose = landers.single().ok().map(SmoothPose::turned);
     for (cargo, mut transform) in &mut cargo {
         let bay = |slot: usize| pose.map_or(cargo.home, |pose| pose * bay_offset(slot));
         *transform = match cargo.state {

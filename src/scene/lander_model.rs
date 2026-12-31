@@ -4,6 +4,7 @@
 //! parts so that the legs can slide and the lander can come apart.
 
 mod asset;
+mod cockpit;
 mod pieces;
 
 use bevy::prelude::*;
@@ -11,7 +12,7 @@ use bevy::prelude::*;
 use super::{Finish, Finishes, Kit};
 use crate::lander::{Lander, STANDING_HEIGHT, SmoothPose, Suspension};
 use asset::LanderAsset;
-use pieces::{PIECES, Piston};
+use pieces::{CABIN, PIECES, Piston};
 
 /// Attitude thrusters on the right, above the footpads. Those on the left mirror
 /// these.
@@ -80,7 +81,7 @@ fn build(
             .spawn((
                 Name::new("Lander model"),
                 LanderModel,
-                smooth.pose,
+                smooth.turned(),
                 Visibility::default(),
             ))
             .with_children(|parent| {
@@ -89,11 +90,16 @@ fn build(
                         Name::new(piece.name),
                         piece.part(),
                         Mesh3d(asset::mesh(&assets, index)),
-                        MeshMaterial3d(asset.material.clone()),
+                        MeshMaterial3d(asset.material_of(piece.name)),
                         Transform::from_translation(piece.offset()),
                     ));
                     if let Some(piston) = piece.piston {
                         part.insert(piston);
+                    }
+                    if piece.name == CABIN {
+                        part.with_children(|cabin| {
+                            cockpit::spawn(cabin, piece.center, &mut meshes, &finishes);
+                        });
                     }
                 }
                 parent
@@ -113,7 +119,7 @@ fn follow_body(bodies: Query<&SmoothPose>, mut models: Query<&mut Transform, Wit
     let (Ok(smooth), Ok(mut transform)) = (bodies.single(), models.single_mut()) else {
         return;
     };
-    *transform = smooth.pose;
+    *transform = smooth.turned();
 }
 
 /// Slides the pistons along with the springs.

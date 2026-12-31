@@ -126,7 +126,7 @@ fn puff_thrusters(
         );
         let jet = smooth.pose.rotation * (exhaust + spread) * rng.random_range(9.0..15.0);
         particles.emit(Particle {
-            position: smooth.pose * nozzle,
+            position: smooth.turned() * nozzle,
             velocity: velocity.linear + jet,
             life: rng.random_range(0.1..0.2),
             size: 0.06,

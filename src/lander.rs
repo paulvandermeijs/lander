@@ -4,6 +4,7 @@
 
 mod contact;
 mod flight;
+mod heading;
 mod suspension;
 
 use bevy::prelude::*;
@@ -109,6 +110,15 @@ pub struct SmoothPose {
     previous: Transform,
     current: Transform,
     pub pose: Transform,
+    /// How far the picture of the lander is turned to the right, in radians.
+    pub heading: f32,
+}
+
+impl SmoothPose {
+    /// Pose of what the player sees, turned towards where the lander flies.
+    pub fn turned(&self) -> Transform {
+        self.pose * Transform::from_rotation(Quat::from_rotation_y(self.heading))
+    }
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
@@ -157,6 +167,7 @@ pub fn plugin(app: &mut App) {
             (
                 spawn,
                 interpolate_pose,
+                heading::turn,
                 suspension::interpolate,
                 flight::warn_low_fuel,
             )
@@ -197,6 +208,7 @@ fn spawn(
         previous: pose,
         current: pose,
         pose,
+        heading: 0.0,
     };
 
     commands

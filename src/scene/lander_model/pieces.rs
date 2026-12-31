@@ -12,12 +12,16 @@ use crate::lander::{EXTENSION, STANDING_HEIGHT};
 /// other: full boxes would burst apart in a crash.
 const COLLIDER_SHARE: f32 = 0.8;
 
+/// Parts that are treated differently from the others.
+pub(super) const CABIN: &str = "Cabin";
+pub(super) const WINDOW: &str = "Window";
+
 /// A part of the lander as it stands on level ground with a full tank.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Piece {
     pub name: &'static str,
     /// Middle of the part above the soles of the feet.
-    center: Vec3,
+    pub center: Vec3,
     half_extents: Vec3,
     pub piston: Option<Piston>,
 }
@@ -68,7 +72,7 @@ pub(super) const PIECES: [Piece; 18] = [
         Vec3::new(2.356, 1.236, 2.179),
     ),
     fixed(
-        "Cabin",
+        CABIN,
         Vec3::new(0.081, 4.006, 0.621),
         Vec3::new(2.435, 2.08, 2.525),
     ),
@@ -133,7 +137,7 @@ pub(super) const PIECES: [Piece; 18] = [
         Vec3::new(0.742, 0.698, 0.297),
     ),
     fixed(
-        "Window",
+        WINDOW,
         Vec3::new(1.111, 4.973, 2.432),
         Vec3::new(0.522, 0.446, 0.4),
     ),

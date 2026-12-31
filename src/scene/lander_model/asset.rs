@@ -9,6 +9,7 @@ use bevy::{
     prelude::*,
 };
 
+use super::pieces::WINDOW;
 use crate::scene::textures;
 
 const FILE: &str = "embedded://lander/scene/lander_model/lander.glb";
@@ -21,8 +22,18 @@ const SURFACE: usize = 2;
 /// Everything needed to draw the lander.
 #[derive(Resource)]
 pub(super) struct LanderAsset {
-    pub material: Handle<StandardMaterial>,
+    material: Handle<StandardMaterial>,
+    glass: Handle<StandardMaterial>,
     textures: [Handle<Image>; 3],
+}
+
+impl LanderAsset {
+    pub(super) fn material_of(&self, piece: &str) -> Handle<StandardMaterial> {
+        if piece == WINDOW {
+            return self.glass.clone();
+        }
+        self.material.clone()
+    }
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -61,14 +72,22 @@ fn load(
         base_color_texture: Some(colors.clone()),
         normal_map_texture: Some(normals.clone()),
         metallic_roughness_texture: Some(surface.clone()),
+        occlusion_texture: Some(surface.clone()),
         metallic: 1.0,
         perceptual_roughness: 1.0,
         double_sided: true,
         cull_mode: None,
         ..default()
     });
+    let glass = materials.add(StandardMaterial {
+        base_color: Color::linear_rgba(0.02, 0.025, 0.03, 0.16),
+        perceptual_roughness: 0.06,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
     commands.insert_resource(LanderAsset {
         material,
+        glass,
         textures: [normals, colors, surface],
     });
 }

@@ -12,6 +12,9 @@
 //! they save every frame, for a video of 30 frames per second, and print when
 //! and how hard the feet meet the ground.
 //!
+//! The scene `approach` films a flight with a landing in every other frame, for a
+//! video of 15 frames per second.
+//!
 //! Looks: `wide`, `minimized`, or `tall` and `low` for a phone held upright and
 //! on its side. Add `-minimized` to the last two for the small instruments.
 
@@ -197,19 +200,24 @@ fn report_contacts(script: Res<Script>, mut events: MessageReader<MissionEvent>)
     }
 }
 
+/// A row of frames, of which every `step`th gets a picture.
+const fn film<const LENGTH: usize>(step: u32) -> [u32; LENGTH] {
+    let mut frames = [WARM_UP; LENGTH];
+    let mut index = 1;
+    while index < LENGTH {
+        frames[index] = frames[index - 1] + step;
+        index += 1;
+    }
+    frames
+}
+
 /// Frames worth a picture in every scene.
 fn shots(scene: &str) -> &'static [u32] {
-    const FILM: [u32; 110] = {
-        let mut frames = [WARM_UP; 110];
-        let mut index = 1;
-        while index < frames.len() {
-            frames[index] = frames[index - 1] + 1;
-            index += 1;
-        }
-        frames
-    };
+    const FILM: [u32; 110] = film(1);
+    const APPROACH: [u32; 300] = film(2);
     match scene {
         _ if scene.starts_with("legs") => &FILM,
+        "approach" => &APPROACH,
         "flight" => &[75],
         "landing" => &[68],
         // The center engine alone, then with the outer ones.
@@ -249,7 +257,7 @@ fn direct(
     if frame == 12
         && matches!(
             script.scene.as_str(),
-            "flight" | "burn" | "landing" | "cargo" | "crash"
+            "approach" | "flight" | "burn" | "landing" | "cargo" | "crash"
         )
     {
         let (Some(terrain), Ok((mut transform, mut velocity))) = (terrain, landers.single_mut())
@@ -259,6 +267,7 @@ fn direct(
         let site = terrain.sites[1];
         let (offset, height, speed) = match script.scene.as_str() {
             "flight" => (-34.0, 26.0, Vec3::new(6.0, -0.5, 0.0)),
+            "approach" => (-20.0, 15.0, Vec3::new(5.0, 0.0, 0.0)),
             "burn" => (0.0, 24.0, Vec3::NEG_Y),
             "landing" => (0.0, 11.0, Vec3::NEG_Y * 1.5),
             "cargo" => (0.0, 3.0, Vec3::NEG_Y),
@@ -320,7 +329,12 @@ fn fly(
     if script.scene == "burn" {
         controls.thrust = if script.frame >= 48 { 1.0 } else { 0.0 };
     }
-    if script.frame > 12 && matches!(script.scene.as_str(), "flight" | "landing" | "cargo") {
+    if script.frame > 12
+        && matches!(
+            script.scene.as_str(),
+            "approach" | "flight" | "landing" | "cargo"
+        )
+    {
         let target = terrain.sites[1].x;
         *controls = autopilot::fly(&terrain, lander, transform, velocity.linear, target);
     }

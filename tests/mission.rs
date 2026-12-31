@@ -13,7 +13,7 @@ use lander::{
     GameplayPlugin, autopilot,
     cargo::{Cargo, CargoState},
     controls::Controls,
-    lander::{CrashReason, Lander, STANDING_HEIGHT, SpawnLander, Suspension},
+    lander::{CrashReason, Lander, STANDING_HEIGHT, SmoothPose, SpawnLander, Suspension},
     mission::{AppState, Mission, MissionEvent, SectorStarted},
     terrain::Terrain,
 };
@@ -70,7 +70,7 @@ fn lander(app: &mut App) -> Option<(f32, Transform, Vec3, Option<usize>)> {
 }
 
 /// Flies to a site until `done` holds, or fails after `seconds`.
-fn fly_to(app: &mut App, site: usize, seconds: f32, done: impl Fn(&mut App) -> bool) {
+fn fly_to(app: &mut App, site: usize, seconds: f32, mut done: impl FnMut(&mut App) -> bool) {
     let terrain = app.world().resource::<Terrain>().clone();
     let target = terrain.sites[site].x;
 
@@ -173,6 +173,24 @@ fn a_landing_makes_contact_once_per_side_and_then_comes_to_rest() {
         ),
         "events {log:?}"
     );
+}
+
+#[test]
+fn lander_turns_in_flight_and_faces_straight_ahead_when_it_lands() {
+    let mut app = new_game();
+    let mut farthest = 0.0_f32;
+    let mut query = app.world_mut().query::<(&Lander, &SmoothPose)>();
+
+    fly_to(&mut app, 1, 200.0, |app| {
+        let Ok((lander, smooth)) = query.single(app.world()) else {
+            return false;
+        };
+        farthest = farthest.max(smooth.heading.abs());
+        farthest > 0.3 && lander.touches_ground()
+    });
+
+    let (_, smooth) = query.single(app.world()).expect("lander survives");
+    assert!(smooth.heading.abs() < 0.02, "heading {}", smooth.heading);
 }
 
 /// Drops the lander from the base with the given lean and descent, and returns

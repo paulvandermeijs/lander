@@ -49,7 +49,7 @@ fn clear_debris(
 fn break_apart(
     mut commands: Commands,
     mut wrecks: MessageReader<Wreck>,
-    models: Query<Entity, With<LanderModel>>,
+    models: Query<(Entity, &Transform), With<LanderModel>>,
     parts: Query<(Entity, &ModelPart, &Transform)>,
     terrain: Res<Terrain>,
     mut clouds: Query<(&Cloud, &mut Particles)>,
@@ -60,9 +60,14 @@ fn break_apart(
             continue;
         }
 
+        // The model can be turned, which the body never is.
+        let rotation = models
+            .single()
+            .map_or(wreck.pose.rotation, |(_, model)| model.rotation);
+        let model_pose = wreck.pose.with_rotation(rotation);
         let mut rng = rand::rng();
         for (entity, part, offset) in &parts {
-            let pose = wreck.pose * *offset;
+            let pose = model_pose * *offset;
             let arm = pose.translation - wreck.pose.translation;
             let kick = Vec3::new(
                 rng.random_range(-1.0..1.0),
@@ -91,7 +96,7 @@ fn break_apart(
                 },
             ));
         }
-        for model in &models {
+        for (model, _) in &models {
             commands.entity(model).despawn();
         }
 

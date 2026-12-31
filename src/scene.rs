@@ -16,7 +16,7 @@ pub mod textures;
 pub use camera::FlightCamera;
 pub use finish::{Finish, Finishes};
 pub use kit::Kit;
-pub use lander_model::{LanderModel, ModelPart, THRUSTERS, engine_bells};
+pub use lander_model::{ENGINE_BELLS, LanderModel, ModelPart, THRUSTERS};
 
 use bevy::prelude::*;
 

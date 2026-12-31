@@ -123,7 +123,48 @@ pub fn earth() -> Image {
     image_2d(WIDTH, HEIGHT, data, TextureFormat::Rgba8UnormSrgb)
 }
 
+/// Adds a full mip chain to a loaded image with four bytes per pixel, which
+/// keeps it from flickering in the distance.
+pub fn add_mips(image: &mut Image) {
+    let Some(mut chain) = image.data.take() else {
+        return;
+    };
+    let mut size = image.size();
+    let mut start = 0;
+    let mut levels = 1;
+    while size.min_element() > 1 {
+        let half = size / 2;
+        let level = halved(&chain[start..], size.x as usize, half);
+        start = chain.len();
+        chain.extend(level);
+        size = half;
+        levels += 1;
+    }
+    image.data = Some(chain);
+    image.texture_descriptor.mip_level_count = levels;
+}
+
 // Helper functions
+
+/// Averages every two by two pixels of an image that is `width` pixels wide.
+fn halved(pixels: &[u8], width: usize, half: UVec2) -> Vec<u8> {
+    let [columns, rows] = half.to_array().map(|side| side as usize);
+    let mut level = Vec::with_capacity(columns * rows * 4);
+    for row in 0..rows {
+        for column in 0..columns {
+            let corner = (row * 2 * width + column * 2) * 4;
+            for channel in corner..corner + 4 {
+                let below = channel + width * 4;
+                let sum = [channel, channel + 4, below, below + 4]
+                    .map(|index| u16::from(pixels[index]))
+                    .iter()
+                    .sum::<u16>();
+                level.push(((sum + 2) / 4) as u8);
+            }
+        }
+    }
+    level
+}
 
 struct Facets {
     cells: usize,
@@ -294,6 +335,17 @@ fn normal_map_with_mips(mut normals: Vec<Vec3>, size: usize) -> Image {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mips_average_the_pixels_down_to_one() {
+        let data = [0, 100, 200, 100].map(|value| [value; 4]).concat();
+        let mut image = image_2d(2, 2, data, TextureFormat::Rgba8Unorm);
+
+        add_mips(&mut image);
+
+        assert_eq!(image.texture_descriptor.mip_level_count, 2);
+        assert_eq!(image.data.unwrap()[16..], [100; 4]);
+    }
 
     #[test]
     fn half_float_matches_known_values() {

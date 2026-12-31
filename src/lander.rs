@@ -21,7 +21,8 @@ pub use suspension::{EXTENSION, LEGS, Suspension, TRAVEL};
 /// tank. The legs hang `EXTENSION` lower in flight.
 pub const STANDING_HEIGHT: f32 = 2.6;
 
-/// Horizontal distance of the footpads from the centre, along both axes.
+/// Horizontal distance of the footpads of the front legs from the centre, to
+/// either side.
 pub const PAD_OFFSET: f32 = 3.1;
 
 /// Lander state that the rules, the interface and the effects share.
@@ -38,7 +39,7 @@ pub struct Lander {
     pub phase: Phase,
     /// Which feet stood on the ground after the last step, in the order of
     /// `LEGS`.
-    grounded: [bool; 4],
+    grounded: [bool; 3],
     resting: f32,
     /// Seconds since the feet on the left and on the right left the ground.
     airborne: [f32; 2],
@@ -78,7 +79,7 @@ impl Lander {
             turning: 0.0,
             payload: 0.0,
             phase: Phase::Flying,
-            grounded: [false; 4],
+            grounded: [false; 3],
             resting: 0.0,
             airborne: [0.0; 2],
             speed_before_step: Vec3::ZERO,
@@ -225,12 +226,12 @@ fn spawn(
         });
 }
 
-/// Engines and base, the ring of tanks and the round cabin.
+/// Engines, the tanks with the machinery behind them, and the cabin.
 fn hull() -> [(Transform, Collider); 3] {
     [
-        (1.45, Collider::cylinder(0.7, 1.62)),
-        (3.6, Collider::cylinder(1.45, 2.05)),
-        (6.2, Collider::ball(1.05)),
+        (1.0, Collider::cylinder(0.25, 0.7)),
+        (2.3, Collider::cylinder(1.1, 2.0)),
+        (4.7, Collider::cylinder(1.3, 2.1)),
     ]
     .map(|(height, shape)| {
         (

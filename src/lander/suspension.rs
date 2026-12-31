@@ -1,6 +1,6 @@
 //! # Suspension
 //!
-//! Four legs with a spring and a damper. Every physics step feels how far away
+//! Three legs with a spring and a damper. Every physics step feels how far away
 //! the ground is under each foot, and pushes the lander up where a leg is
 //! compressed. The feet have no body of their own, which keeps the simulation
 //! stable: they would be hundreds of times lighter than the lander on top.
@@ -10,12 +10,11 @@ use bevy_rapier3d::prelude::*;
 
 use super::{Lander, PAD_OFFSET, STANDING_HEIGHT};
 
-/// Side of the lander for each leg, along the X and Z axes.
-pub const LEGS: [Vec2; 4] = [
-    Vec2::new(1.0, 1.0),
-    Vec2::new(1.0, -1.0),
-    Vec2::new(-1.0, 1.0),
-    Vec2::new(-1.0, -1.0),
+/// Place of each foot along the X and Z axes: right, left and back.
+pub const LEGS: [Vec2; 3] = [
+    Vec2::new(PAD_OFFSET, 1.89),
+    Vec2::new(-PAD_OFFSET, 1.89),
+    Vec2::new(0.0, -2.64),
 ];
 
 /// How far the feet hang below their place under a standing, fuelled lander.
@@ -24,13 +23,13 @@ pub const EXTENSION: f32 = 0.25;
 /// Distance a foot can move before the leg is fully compressed.
 pub const TRAVEL: f32 = 0.65;
 
-/// Force of a spring in newton per metre. Four of them carry the weight of a
+/// Force of a spring in newton per metre. Three of them carry the weight of a
 /// fuelled lander when they are compressed by `EXTENSION`.
-const STIFFNESS: f32 = 10_500.0;
+const STIFFNESS: f32 = 14_000.0;
 
 /// Resistance of a damper in newton per metre per second, about half of what
 /// would stop the lander from bouncing at all.
-const DAMPING: f32 = 4_200.0;
+const DAMPING: f32 = 5_600.0;
 
 /// Sideways push of a foot that holds on to the ground, in newton per metre
 /// that the lander has shifted, and per metre per second.
@@ -47,35 +46,35 @@ const SOLE: f32 = 0.1;
 #[derive(Component, Debug, Clone, Copy)]
 pub struct Suspension {
     /// Compression to draw this frame, between 0 and `TRAVEL`.
-    pub compression: Vec4,
-    previous: Vec4,
-    current: Vec4,
+    pub compression: Vec3,
+    previous: Vec3,
+    current: Vec3,
     /// Which feet touch the ground.
-    pub(super) touching: [bool; 4],
+    pub(super) touching: [bool; 3],
     /// How far the lander has shifted sideways since the feet took hold.
-    shift: Vec4,
+    shift: Vec3,
 }
 
 impl Suspension {
     /// Legs that carry a fuelled lander.
     pub(super) fn at_rest() -> Self {
-        let compression = Vec4::splat(EXTENSION);
+        let compression = Vec3::splat(EXTENSION);
         Self {
             compression,
             previous: compression,
             current: compression,
-            touching: [false; 4],
-            shift: Vec4::ZERO,
+            touching: [false; 3],
+            shift: Vec3::ZERO,
         }
     }
 }
 
 /// Footpad of a fully compressed leg, which is where the ground stops the
 /// lander for good.
-pub(super) fn stops() -> [(Transform, Collider); 4] {
-    LEGS.map(|side| {
-        let place = hanging_foot(side) + Vec3::Y * TRAVEL;
-        (Transform::from_translation(place), footpad())
+pub(super) fn stops() -> [(Transform, Collider); 3] {
+    LEGS.map(|place| {
+        let foot = hanging_foot(place) + Vec3::Y * TRAVEL;
+        (Transform::from_translation(foot), footpad())
     })
 }
 
@@ -93,8 +92,8 @@ pub(super) fn feel_ground(
     for (body, mut suspension) in &mut landers {
         suspension.previous = suspension.current;
         let down = body.rotation * Vec3::NEG_Y;
-        for (leg, side) in LEGS.into_iter().enumerate() {
-            let compressed = *body * (hanging_foot(side) + Vec3::Y * TRAVEL);
+        for (leg, place) in LEGS.into_iter().enumerate() {
+            let compressed = *body * (hanging_foot(place) + Vec3::Y * TRAVEL);
             let ground = physics.cast_shape(
                 compressed,
                 body.rotation,
@@ -117,14 +116,14 @@ pub(super) fn push(
 ) {
     for (body, velocity, mut suspension, mut external) in &mut landers {
         let [right, up] = [Vec3::X, Vec3::Y].map(|axis| body.rotation * axis);
-        for (leg, side) in LEGS.into_iter().enumerate() {
+        for (leg, place) in LEGS.into_iter().enumerate() {
             if !suspension.touching[leg] {
                 suspension.shift[leg] = 0.0;
                 continue;
             }
 
             let compression = suspension.current[leg];
-            let arm = body.rotation * (hanging_foot(side) + Vec3::Y * compression);
+            let arm = body.rotation * (hanging_foot(place) + Vec3::Y * compression);
             let motion = velocity.linear + velocity.angular.cross(arm);
             let load = spring_force(compression, -motion.dot(up));
 
@@ -154,9 +153,9 @@ fn footpad() -> Collider {
 }
 
 /// Place of a foot without any weight on it, relative to the centre of mass.
-fn hanging_foot(side: Vec2) -> Vec3 {
+fn hanging_foot(place: Vec2) -> Vec3 {
     let height = SOLE - STANDING_HEIGHT - EXTENSION;
-    Vec3::new(side.x * PAD_OFFSET, height, side.y * PAD_OFFSET)
+    Vec3::new(place.x, height, place.y)
 }
 
 /// Push of a leg that is being compressed at `speed`. A leg never pulls.

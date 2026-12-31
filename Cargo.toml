@@ -26,6 +26,7 @@ features = [
     "wayland",
     "webgl2",
     "bevy_pbr",
+    "bevy_gltf",
     "bevy_anti_alias",
     "bevy_post_process",
     "smaa_luts",
@@ -37,6 +38,7 @@ features = [
     "bevy_audio",
     "wav",
     "png",
+    "jpeg",
 ]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

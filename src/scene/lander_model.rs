@@ -1,25 +1,44 @@
 //! # Lander model
 //!
-//! A round white cabin above a ring of golden tanks in a curved frame, on four
-//! legs. The model is split into parts so that it can come apart.
+//! A white cabin above two golden tanks, on three legs. The model is split into
+//! parts so that the legs can slide and the lander can come apart.
 
-mod cabin;
-mod landing_gear;
-mod legs;
-mod tanks;
+mod asset;
+mod pieces;
 
 use bevy::prelude::*;
 
-use super::{Finishes, Kit};
-use crate::lander::{Lander, STANDING_HEIGHT, SmoothPose};
-pub use landing_gear::engine_bells;
+use super::{Finish, Finishes, Kit};
+use crate::lander::{Lander, STANDING_HEIGHT, SmoothPose, Suspension};
+use asset::LanderAsset;
+use pieces::{PIECES, Piston};
 
-/// Attitude thrusters on the right and in front, above the footpads. The other
-/// three groups mirror these.
-pub const THRUSTERS: Vec3 = Vec3::new(1.95, 4.95, 1.35);
+/// Attitude thrusters on the right, above the footpads. Those on the left mirror
+/// these.
+pub const THRUSTERS: Vec3 = Vec3::new(2.6, 3.7, 1.6);
 
-/// Offset, half extents and shapes of a piece.
-type Part = (Vec3, Vec3, Kit);
+/// One of the two engines.
+#[derive(Debug, Clone, Copy)]
+pub struct EngineBell {
+    /// Middle of the opening, above the footpads.
+    pub rim: Vec3,
+    pub radius: f32,
+}
+
+/// The engine in the middle and the one in front of it.
+pub const ENGINE_BELLS: [EngineBell; 2] = [
+    EngineBell {
+        rim: Vec3::new(-0.02, 0.71, -0.11),
+        radius: 0.56,
+    },
+    EngineBell {
+        rim: Vec3::new(0.08, 0.71, 1.59),
+        radius: 0.56,
+    },
+];
+
+/// Middle of the forks that carry the cargo, above the footpads.
+const FORKS: Vec3 = Vec3::new(0.0, 1.12, 2.7);
 
 /// Root of the visible lander, which follows the physics body.
 #[derive(Component)]
@@ -33,10 +52,12 @@ pub struct ModelPart {
 
 /// Builds the model for every new lander and keeps it in place.
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, build).add_systems(
-        PostUpdate,
-        (follow_body, legs::follow_suspension).before(TransformSystems::Propagate),
-    );
+    app.add_plugins(asset::plugin)
+        .add_systems(Update, build)
+        .add_systems(
+            PostUpdate,
+            (follow_body, follow_suspension).before(TransformSystems::Propagate),
+        );
 }
 
 // Helper functions
@@ -45,6 +66,8 @@ fn build(
     mut commands: Commands,
     new_landers: Query<&SmoothPose, Added<Lander>>,
     models: Query<Entity, With<LanderModel>>,
+    asset: Res<LanderAsset>,
+    assets: Res<AssetServer>,
     finishes: Res<Finishes>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
@@ -61,20 +84,27 @@ fn build(
                 Visibility::default(),
             ))
             .with_children(|parent| {
-                for (offset, half_extents, kit) in parts() {
-                    parent
-                        .spawn((
-                            Transform::from_translation(offset),
-                            Visibility::default(),
-                            ModelPart { half_extents },
-                        ))
-                        .with_children(|part| kit.spawn(part, &mut meshes, &finishes));
+                for (index, piece) in PIECES.iter().enumerate() {
+                    let mut part = parent.spawn((
+                        Name::new(piece.name),
+                        piece.part(),
+                        Mesh3d(asset::mesh(&assets, index)),
+                        MeshMaterial3d(asset.material.clone()),
+                        Transform::from_translation(piece.offset()),
+                    ));
+                    if let Some(piston) = piece.piston {
+                        part.insert(piston);
+                    }
                 }
-                for piece in legs::pieces() {
-                    parent
-                        .spawn((piece, piece.pose(0.0), Visibility::default(), piece.size()))
-                        .with_children(|part| piece.model().spawn(part, &mut meshes, &finishes));
-                }
+                parent
+                    .spawn((
+                        Transform::from_translation(FORKS - Vec3::Y * STANDING_HEIGHT),
+                        Visibility::default(),
+                        ModelPart {
+                            half_extents: Vec3::new(1.2, 0.05, 1.5),
+                        },
+                    ))
+                    .with_children(|part| forks().spawn(part, &mut meshes, &finishes));
             });
     }
 }
@@ -86,57 +116,27 @@ fn follow_body(bodies: Query<&SmoothPose>, mut models: Query<&mut Transform, Wit
     *transform = smooth.pose;
 }
 
-/// A piece modelled with the footpads at height zero, moved to its own centre.
-fn part(center: Vec3, half_extents: Vec3, model: impl FnOnce(&mut Kit, Vec3)) -> Part {
+/// Slides the pistons along with the springs.
+fn follow_suspension(
+    landers: Query<&Suspension>,
+    mut pistons: Query<(&Piston, &mut Transform), With<ChildOf>>,
+) {
+    let Ok(suspension) = landers.single() else {
+        return;
+    };
+    for (piston, mut transform) in &mut pistons {
+        transform.translation = piston.offset(suspension.compression[piston.leg()]);
+    }
+}
+
+/// Bars below the tanks that carry two crates.
+fn forks() -> Kit {
     let mut kit = Kit::default();
-    model(&mut kit, -center);
-    (center - Vec3::Y * STANDING_HEIGHT, half_extents, kit)
-}
-
-fn parts() -> Vec<Part> {
-    let mut parts = vec![
-        part(
-            Vec3::new(0.0, 1.9, 0.0),
-            Vec3::new(1.6, 0.3, 1.6),
-            landing_gear::base,
-        ),
-        part(
-            Vec3::new(0.0, 1.05, 0.0),
-            Vec3::new(1.0, 0.4, 1.0),
-            landing_gear::engines,
-        ),
-        part(
-            Vec3::new(0.0, 3.6, 0.0),
-            Vec3::new(1.2, 1.2, 1.2),
-            tanks::frame,
-        ),
-        part(cabin::CENTER, Vec3::splat(0.95), cabin::cabin),
-    ];
-    for center in tanks::positions() {
-        let half = Vec3::new(0.4, 1.2, 0.4);
-        parts.push(part(center, half, |kit, origin| {
-            tanks::tank(kit, origin + center);
-        }));
+    for x in [-1.15, -0.62, 0.62, 1.15] {
+        let bar = [Vec3::new(x, 0.08, -1.5), Vec3::new(x, 0.0, 1.5)];
+        kit.pipe(Finish::Steel, &bar, 0.035);
     }
-    for (x, z) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
-        let side = Vec3::new(x, 1.0, z);
-        parts.push(part(THRUSTERS * side, Vec3::splat(0.25), |kit, origin| {
-            cabin::thrusters(kit, origin, side);
-        }));
-    }
-
-    parts
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_part_has_a_size_and_sits_near_the_body() {
-        for (offset, half_extents, _) in parts() {
-            assert!(half_extents.min_element() > 0.0);
-            assert!(offset.length() < 6.0);
-        }
-    }
+    let end = Vec3::new(1.15, 0.0, 1.5);
+    kit.pipe(Finish::Steel, &[end, end - Vec3::X * 2.3], 0.035);
+    kit
 }

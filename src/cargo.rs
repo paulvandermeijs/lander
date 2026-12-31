@@ -308,10 +308,10 @@ fn place_cargo(landers: Query<&SmoothPose>, mut cargo: Query<(&Cargo, &mut Trans
     }
 }
 
-/// Position of a cargo slot on the front of the descent stage.
+/// Position of a cargo slot on the forks in front of the tanks.
 fn bay_offset(slot: usize) -> Transform {
-    let side = if slot == 0 { -0.72 } else { 0.72 };
-    Transform::from_xyz(side, -0.95, 2.55).with_scale(Vec3::splat(0.92))
+    let side = if slot == 0 { -0.88 } else { 0.88 };
+    Transform::from_xyz(side, -1.44, 3.6).with_scale(Vec3::splat(0.92))
 }
 
 /// A crate swinging from one place to another in a low arc.

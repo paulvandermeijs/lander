@@ -177,7 +177,7 @@ fn a_landing_makes_contact_once_per_side_and_then_comes_to_rest() {
 
 /// Drops the lander from the base with the given lean and descent, and returns
 /// the height of the hull and the compression of the legs in every frame.
-fn drop_lander(app: &mut App, lean: f32, descent: f32) -> Vec<(f32, Vec4)> {
+fn drop_lander(app: &mut App, lean: f32, descent: f32) -> Vec<(f32, Vec3)> {
     let ground = app.world().resource::<Terrain>().sites[0].y;
     let mut query = app
         .world_mut()
@@ -226,10 +226,10 @@ fn a_leaning_lander_makes_contact_with_one_side_after_the_other() {
         .iter()
         .filter(|event| matches!(event, MissionEvent::GroundContact { .. }));
     assert_eq!(contacts.count(), 2);
-    // The legs on the left are the last two.
+    // The leg on the left is the second one.
     let uneven = motion
         .iter()
-        .any(|(_, legs)| legs.z > 0.1 && legs.x < 0.001);
+        .any(|(_, legs)| legs.y > 0.1 && legs.x < 0.001);
     assert!(uneven);
 }
 

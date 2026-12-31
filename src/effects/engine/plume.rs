@@ -6,7 +6,7 @@ use bevy::{asset::RenderAssetUsages, light::NotShadowCaster, mesh::PrimitiveTopo
 
 use crate::{
     lander::{Lander, STANDING_HEIGHT},
-    scene::{LanderModel, engine_bells},
+    scene::{ENGINE_BELLS, LanderModel},
 };
 
 /// Throttle at which the outer engines start to add to the exhaust.
@@ -57,7 +57,7 @@ fn attach(
             ..default()
         });
 
-        for (index, bell) in engine_bells().enumerate() {
+        for (index, bell) in ENGINE_BELLS.iter().enumerate() {
             // Just inside the bell, so no gap shows at the rim.
             let exit = bell.rim + Vec3::Y * (0.05 - STANDING_HEIGHT);
             let phase = index as f32 * 1.7;

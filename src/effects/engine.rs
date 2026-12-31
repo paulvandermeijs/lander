@@ -14,8 +14,8 @@ use crate::{
     terrain::Terrain,
 };
 
-/// Middle of the engine cluster relative to the lander.
-const NOZZLE: Vec3 = Vec3::new(0.0, -2.05, 0.0);
+/// Between the two engines, relative to the lander.
+const NOZZLE: Vec3 = Vec3::new(0.0, -2.05, 0.4);
 
 #[derive(Component)]
 struct EngineGlow;
@@ -58,7 +58,7 @@ fn attach(mut commands: Commands, models: Query<Entity, Added<LanderModel>>) {
                     radius: 0.05,
                     ..default()
                 },
-                Transform::from_xyz(0.0, -0.6, 2.7)
+                Transform::from_xyz(0.0, -0.6, 3.1)
                     .looking_to(Vec3::new(0.0, -1.0, -0.22), Vec3::X),
             ));
         });
@@ -117,8 +117,7 @@ fn puff_thrusters(
         // Turning left pushes the right side up and the left side down.
         let side = if rng.random::<bool>() { 1.0 } else { -1.0 };
         let exhaust = Vec3::NEG_Y * side * lander.turning.signum();
-        let depth = if rng.random::<bool>() { 1.0 } else { -1.0 };
-        let nozzle = THRUSTERS * Vec3::new(side, 1.0, depth) - Vec3::Y * STANDING_HEIGHT;
+        let nozzle = THRUSTERS * Vec3::new(side, 1.0, 1.0) - Vec3::Y * STANDING_HEIGHT;
         let nozzle = nozzle + exhaust * 0.4;
         let spread = Vec3::new(
             rng.random_range(-0.16..0.16),

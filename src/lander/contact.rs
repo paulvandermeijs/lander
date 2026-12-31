@@ -175,7 +175,7 @@ pub(super) fn land_on_feet(
         if was_flying && landing {
             lander.touchdown_speed = linear.length();
         }
-        // The front and the back foot on one side land together.
+        // The foot at the back stands in the middle and belongs to neither side.
         for (side, direction) in [Vec3::NEG_X, Vec3::X].into_iter().enumerate() {
             let touches = (0..LEGS.len())
                 .any(|leg| suspension.touching[leg] && LEGS[leg].x * direction.x > 0.0);

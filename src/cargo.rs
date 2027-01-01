@@ -23,8 +23,8 @@ const REFUEL_RATE: f32 = 0.35;
 /// How far a crate stands in front of the flight plane.
 const CRATE_DEPTH: f32 = 6.2;
 
-/// Height of the rack for delivered crates above the ground of the base.
-pub const RACK_HEIGHT: f32 = 0.36;
+/// Height of the pallets for delivered crates above the ground of the base.
+pub const RACK_HEIGHT: f32 = 0.32;
 
 /// Distance from the middle of the base to the first crate on the rack.
 pub const RACK_START: f32 = 11.5;

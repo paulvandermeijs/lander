@@ -17,9 +17,6 @@ const PLACE: Vec3 = Vec3::new(0.12, -1.24, -0.72);
 const HEADING: f32 = -1.885;
 const SCALE: f32 = 1.9;
 
-/// Brightness of the lamp in lumen.
-const LAMP: f32 = 280_000.0;
-
 /// Adds the cockpit to the cabin, which has its middle at `cabin`. Around the
 /// cockpit the Z axis points out of the window.
 pub(super) fn spawn(
@@ -39,16 +36,6 @@ pub(super) fn spawn(
                 Transform::from_translation(PLACE)
                     .with_rotation(Quat::from_rotation_y(HEADING))
                     .with_scale(Vec3::splat(SCALE)),
-            ));
-            // Reaches no farther than the walls.
-            cockpit.spawn((
-                PointLight {
-                    color: Color::srgb(1.0, 0.8, 0.56),
-                    intensity: LAMP,
-                    range: 2.2,
-                    ..default()
-                },
-                Transform::from_xyz(0.0, 0.4, -0.35),
             ));
         });
 }

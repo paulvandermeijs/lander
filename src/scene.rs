@@ -7,7 +7,9 @@ mod cargo_model;
 mod finish;
 mod kit;
 mod lander_model;
+mod model_file;
 mod outpost;
+mod props;
 mod rocks;
 mod sky;
 pub mod surface;
@@ -24,6 +26,8 @@ use bevy::prelude::*;
 pub fn plugin(app: &mut App) {
     app.add_plugins((
         finish::plugin,
+        model_file::plugin,
+        props::plugin,
         camera::plugin,
         sky::plugin,
         surface::plugin,

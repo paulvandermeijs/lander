@@ -1,7 +1,7 @@
 //! # Pieces
 //!
 //! The parts of the model in `lander.glb`, in the order of its meshes. The
-//! script `tools/lander-model/convert.py` prints their places and sizes.
+//! script `tools/models/convert.py` prints their places and sizes.
 
 use bevy::prelude::*;
 
@@ -145,8 +145,8 @@ pub(super) const PIECES: [Piece; 18] = [
         "Piston back",
         2,
         Vec3::new(-0.0903, 1.0, 0.3442),
-        Vec3::new(-0.024, 0.58, -2.645),
-        Vec3::new(0.559, 0.58, 0.549),
+        Vec3::new(-0.049, 0.647, -2.555),
+        Vec3::new(0.576, 0.647, 0.576),
     ),
     piston(
         "Piston right",

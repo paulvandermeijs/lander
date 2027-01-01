@@ -2,14 +2,11 @@
 //!
 //! Buildings at the base and the lamps around every landing site.
 
-mod cabins;
-mod domes;
-mod shared;
-mod supplies;
+mod base;
 
 use bevy::prelude::*;
 
-use super::{Finish, Finishes, Kit, kit::BULB};
+use super::{Finish, Finishes, Kit, kit::BULB, props::Props};
 use crate::{
     sites::{SITE_RADIUS, Site, SiteKind},
     terrain::{SectorEntity, SectorSystems, Terrain},
@@ -26,13 +23,16 @@ fn build(
     mut commands: Commands,
     terrain: Res<Terrain>,
     finishes: Res<Finishes>,
+    props: Res<Props>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     for site in &terrain.sites {
         let mut kit = Kit::default();
         let lamps = landing_lamps(&mut kit, &terrain, site);
+        let mut buildings = Vec::new();
         if site.kind == SiteKind::Base {
-            habitat(&mut kit, &terrain, site);
+            base::beacon(&mut kit, &terrain, site);
+            buildings = base::props(&terrain, site);
         }
 
         let color = match site.kind {
@@ -48,6 +48,9 @@ fn build(
             ))
             .with_children(|parent| {
                 kit.spawn(parent, &mut meshes, &finishes);
+                for (prop, pose) in buildings {
+                    parent.spawn(props.show(prop, pose));
+                }
                 for lamp in lamps {
                     parent.spawn((
                         PointLight {
@@ -102,32 +105,4 @@ fn landing_lamps(kit: &mut Kit, terrain: &Terrain, site: &Site) -> Vec<Vec3> {
     }
     lights.truncate(4);
     lights
-}
-
-/// Domes and round cabins on the right, tanks and solar arrays on the left.
-fn habitat(kit: &mut Kit, terrain: &Terrain, site: &Site) {
-    let ground = |x: f32, z: f32| {
-        let x = site.x + x;
-        Vec3::new(x, terrain.height(x, z), z)
-    };
-
-    let main = ground(11.7, -19.5);
-    let cabin = ground(20.4, -18.8).with_y(main.y + 3.8);
-    // The tunnel takes the place of the last window.
-    domes::dome(kit, main, (4.5, 4.3), -2..=1);
-    domes::airlock(kit, main + Vec3::new(-1.4, 1.35, 0.0), 6.3);
-    domes::dome(kit, ground(-9.6, -20.0), (3.1, 2.9), -1..=1);
-    cabins::cabin(kit, &ground, cabin, 2.6);
-    cabins::cabin(kit, &ground, cabin + Vec3::new(7.8, 0.0, 0.6), 2.2);
-    // The tunnels run on inside the round walls, so no end stays open.
-    let door = cabin - Vec3::Y * 0.6;
-    shared::tunnel(kit, door.with_x(main.x), door, 0.85);
-    shared::tunnel(kit, door, door + Vec3::X * 7.8, 0.85);
-
-    supplies::tanks(kit, &ground);
-    for (x, z) in [(-14.2, -25.0), (-26.0, -19.0)] {
-        supplies::solar_disc(kit, ground(x, z));
-    }
-    shared::mast(kit, ground(5.2, -21.5), 11.0);
-    shared::rack(kit, &ground, terrain.sites.len() - 1);
 }

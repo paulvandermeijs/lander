@@ -8,6 +8,7 @@ import sys
 
 import bpy
 import numpy as np
+from mathutils import Matrix, Vector
 from PIL import Image, ImageDraw, ImageFilter
 
 OUT, TARGET = sys.argv[1:3]
@@ -139,6 +140,32 @@ def paint_legs(layers):
         fill(piston & (height < 0.08), RUBBER)
 
 
+def copy_foot():
+    """Gives the back leg the piston and the pad of the right leg. The export
+    has hardly any pad there."""
+    with open(f"{OUT}/legs.json") as file:
+        legs = json.load(file)
+    right, back = named("piston_right")[0], named("piston_back")[0]
+    points = [Vector(legs[side]["point"]) for side in ("right", "back")]
+    axes = [Vector(legs[side]["axis"]) for side in ("right", "back")]
+    turn = axes[0].to_2d().angle_signed(axes[1].to_2d())
+    turn = Matrix.Rotation(-turn, 3, "Z")
+    height = right.location.z
+    on_axis = [point + axis * ((height - point.z) / axis.z) for point, axis in zip(points, axes)]
+    name = back.data.name
+    back.data = right.data.copy()
+    back.data.name = name
+    back.data.transform(turn.to_4x4())
+    corners = np.array([v.co[:] for v in back.data.vertices])
+    middle = Vector((corners.min(0) + corners.max(0)) / 2)
+    half = (corners.max(0) - corners.min(0)) / 2
+    back.data.transform(Matrix.Translation(-middle))
+    place = on_axis[1] + turn @ (right.location - on_axis[0]) + middle
+    back.location = place
+    print(f"PIECE piston_back ({place.x:.3f}, {place.z:.3f}, {-place.y:.3f}) "
+          f"({half[0]:.3f}, {half[2]:.3f}, {half[1]:.3f})")
+
+
 color = Image.open(f"{OUT}/color.png").convert("RGB")
 SIZE = color.width
 smooth_gibberish(color)
@@ -207,5 +234,6 @@ tree.links.new(split.outputs["Blue"], shader.inputs["Metallic"])
 bumps = tree.nodes.new("ShaderNodeNormalMap")
 tree.links.new(texture("normal", "Non-Color"), bumps.inputs["Color"])
 tree.links.new(bumps.outputs["Normal"], shader.inputs["Normal"])
+copy_foot()
 bpy.ops.export_scene.gltf(filepath=TARGET, export_format="GLB", export_tangents=True,
                           export_image_format="AUTO", export_apply=False)

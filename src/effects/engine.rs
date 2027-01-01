@@ -37,17 +37,21 @@ fn attach(mut commands: Commands, models: Query<Entity, Added<LanderModel>>) {
     for model in &models {
         commands.entity(model).with_children(|parent| {
             for bell in ENGINE_BELLS {
-                let below = bell - Vec3::Y * (STANDING_HEIGHT + 0.6);
+                let opening = bell - Vec3::Y * STANDING_HEIGHT;
                 parent.spawn((
                     EngineGlow,
-                    PointLight {
+                    // Shines down only: a light without shadows would pass through
+                    // the nozzle and the hull.
+                    SpotLight {
                         color: Color::srgb(1.0, 0.74, 0.46),
                         intensity: 0.0,
                         range: 45.0,
+                        outer_angle: 1.4,
+                        inner_angle: 0.9,
                         radius: 0.3,
                         ..default()
                     },
-                    Transform::from_translation(below),
+                    Transform::from_translation(opening).looking_to(Vec3::NEG_Y, Vec3::X),
                 ));
             }
             parent.spawn((
@@ -71,7 +75,7 @@ fn attach(mut commands: Commands, models: Query<Entity, Added<LanderModel>>) {
 fn animate_glow(
     time: Res<Time>,
     landers: Query<&Lander>,
-    mut glows: Query<&mut PointLight, With<EngineGlow>>,
+    mut glows: Query<&mut SpotLight, With<EngineGlow>>,
 ) {
     let throttle = landers.single().map_or(0.0, |lander| lander.throttle);
     let flicker = plume::flicker(time.elapsed_secs(), 0.0);

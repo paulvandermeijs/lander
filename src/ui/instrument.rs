@@ -52,6 +52,8 @@ pub struct Cell {
     pub grow: f32,
     /// Size of the value.
     pub size: f32,
+    /// Spans more than one row, which leaves room for a value above a scale.
+    pub is_tall: bool,
 }
 
 impl Cell {
@@ -60,6 +62,7 @@ impl Cell {
             width: px(width),
             grow: 0.0,
             size,
+            is_tall: false,
         }
     }
 
@@ -68,6 +71,14 @@ impl Cell {
             width: px(0),
             grow,
             size,
+            is_tall: false,
+        }
+    }
+
+    pub fn tall(self) -> Self {
+        Self {
+            is_tall: true,
+            ..self
         }
     }
 }
@@ -101,7 +112,12 @@ pub fn spawn(parent: &mut ChildSpawnerCommands, readout: Readout, cell: Cell) {
                     }
                 });
             match readout {
-                Readout::Fuel => fuel_scale(plate),
+                Readout::Fuel => {
+                    if cell.is_tall {
+                        plate.spawn((label("", cell.size, LINE), Value(readout)));
+                    }
+                    fuel_scale(plate, cell.is_tall);
+                }
                 Readout::Landers => count_boxes(plate, readout, MOST_LANDERS),
                 Readout::Hold => count_boxes(plate, readout, CAPACITY),
                 _ => {
@@ -172,11 +188,17 @@ pub fn show(
 
 // Helper functions
 
-fn fuel_scale(parent: &mut ChildSpawnerCommands) {
+/// A ruler for the fuel, below the text or at the bottom of a tall cell.
+fn fuel_scale(parent: &mut ChildSpawnerCommands, at_bottom: bool) {
+    let margin = if at_bottom {
+        UiRect::new(px(0), px(0), auto(), px(6))
+    } else {
+        UiRect::top(px(5))
+    };
     parent
         .spawn(Node {
             height: px(14),
-            margin: UiRect::top(px(5)),
+            margin,
             ..default()
         })
         .with_children(|scale| {

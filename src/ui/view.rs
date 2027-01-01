@@ -61,7 +61,7 @@ impl Window {
                 open.max -= Vec2::new(MARGIN, MARGIN + TABLE_HEIGHT);
             }
             (Shape::Tall, false) => open.min.y = COMPACT_ROW * 4.0 + 16.0,
-            (Shape::Tall, true) => open.min.y = COMPACT_ROW + 8.0,
+            (Shape::Tall, true) => open.min.y = COMPACT_ROW * 2.0 + 8.0,
             (Shape::Wide, true) | (Shape::Low, _) => {}
         }
 

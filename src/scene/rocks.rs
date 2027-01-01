@@ -12,6 +12,17 @@ use crate::terrain::{SectorEntity, SectorSystems, Terrain};
 
 const VARIANTS: u32 = 7;
 
+/// How finely rocks are divided, from specks to boulders. Most stones are specks,
+/// and the smallest shape that still looks round saves millions of triangles.
+const DETAILS: [u32; 4] = [2, 3, 5, 9];
+
+/// Divisions per share of the view that the radius of a rock can take up. Gives
+/// edges of about six pixels on a screen of 1800 pixels high.
+const DIVISIONS: f32 = 500.0;
+
+/// Depth of the camera at its nearest to the flight plane.
+const NEAREST_EYE: f32 = 27.0;
+
 /// Stones per metre of sector width.
 const DENSITY: f32 = 9.0;
 
@@ -32,8 +43,8 @@ fn scatter(
     mut materials: ResMut<Assets<Regolith>>,
 ) {
     let mut rng = SmallRng::seed_from_u64(u64::from(terrain.sector) + 77);
-    let variants: Vec<Handle<Mesh>> = (0..VARIANTS)
-        .map(|variant| meshes.add(rock_mesh(variant)))
+    let variants: Vec<[Handle<Mesh>; DETAILS.len()]> = (0..VARIANTS)
+        .map(|variant| DETAILS.map(|detail| meshes.add(rock_mesh(variant, detail))))
         .collect();
     let material = materials.add(soil(terrain.sector));
 
@@ -86,15 +97,26 @@ fn scatter(
         let variant = rng.random_range(0..variants.len());
         commands.spawn((
             ChildOf(root),
-            Mesh3d(variants[variant].clone()),
+            Mesh3d(variants[variant][detail_for(size, z)].clone()),
             MeshMaterial3d(material.clone()),
             transform,
         ));
     }
 }
 
+/// Index in `DETAILS` for a rock of this radius at depth `z`, from where it looks
+/// largest.
+fn detail_for(size: f32, z: f32) -> usize {
+    let distance = (NEAREST_EYE - z).max(1.0);
+    let wanted = (size / distance * DIVISIONS) as u32;
+    DETAILS
+        .iter()
+        .position(|&detail| detail >= wanted)
+        .unwrap_or(DETAILS.len() - 1)
+}
+
 /// A sphere cut by random planes and roughened, about one metre in radius.
-fn rock_mesh(seed: u32) -> Mesh {
+fn rock_mesh(seed: u32, detail: u32) -> Mesh {
     let mut rng = SmallRng::seed_from_u64(u64::from(seed) + 500);
     let noise = Perlin::new(seed + 9);
     let cuts: Vec<(Vec3, f32)> = (0..9)
@@ -110,7 +132,7 @@ fn rock_mesh(seed: u32) -> Mesh {
 
     let mut mesh = Sphere::new(1.0)
         .mesh()
-        .ico(9)
+        .ico(detail)
         .unwrap_or_else(|_| Sphere::new(1.0).mesh().uv(24, 16));
     let Some(VertexAttributeValues::Float32x3(positions)) =
         mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
@@ -138,4 +160,18 @@ fn rock_mesh(seed: u32) -> Mesh {
     }
     mesh.compute_smooth_normals();
     mesh
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_rocks_that_look_large_are_finely_divided() {
+        let finest = DETAILS.len() - 1;
+
+        assert_eq!(detail_for(0.07, 0.0), 0);
+        assert_eq!(detail_for(2.0, -20.0), finest);
+        assert!(detail_for(0.3, 20.0) > detail_for(0.3, -60.0));
+    }
 }

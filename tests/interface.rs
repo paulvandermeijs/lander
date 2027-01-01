@@ -193,28 +193,22 @@ fn every_screen_works_in_every_shape() {
     }
 }
 
-/// Clicks in the middle of the button with this text.
-fn click(app: &mut App, wanted: &str) {
-    let mut query = app.world_mut().query::<(&Text, &UiGlobalTransform)>();
-    let spot = query
-        .iter(app.world())
-        .find(|(text, _)| text.0 == wanted)
-        .map(|(_, place)| place.translation)
-        .expect("a button with this text");
+/// Presses the mouse at the first place and releases it at the second.
+fn drag(app: &mut App, from: Vec2, to: Vec2) {
     let window = app
         .world_mut()
         .query_filtered::<Entity, With<PrimaryWindow>>()
         .single(app.world())
         .expect("a window");
-    let moved = CursorMoved {
-        window,
-        position: spot,
-        delta: None,
-    };
-    app.world_mut()
-        .write_message(WindowEvent::CursorMoved(moved));
-    step(app, 1);
-    for state in [ButtonState::Pressed, ButtonState::Released] {
+    for (position, state) in [(from, ButtonState::Pressed), (to, ButtonState::Released)] {
+        let moved = CursorMoved {
+            window,
+            position,
+            delta: None,
+        };
+        app.world_mut()
+            .write_message(WindowEvent::CursorMoved(moved));
+        step(app, 1);
         let input = MouseButtonInput {
             button: MouseButton::Left,
             state,
@@ -225,6 +219,12 @@ fn click(app: &mut App, wanted: &str) {
         step(app, 1);
     }
     step(app, 3);
+}
+
+/// Clicks in the middle of the button with this text.
+fn click(app: &mut App, wanted: &str) {
+    let spot = place(app, wanted);
+    drag(app, spot, spot);
 }
 
 fn settings(app: &App) -> Settings {
@@ -247,7 +247,7 @@ fn options_are_changed_and_reset_with_the_keyboard() {
     press(&mut app, KeyCode::Escape);
 
     assert!(changed.momentum);
-    assert_eq!(changed.gravity_percent, 75);
+    assert_eq!(changed.gravity_percent, 90);
     assert_eq!(reset, Settings::default());
     assert!(shows(&mut app, "LANDER"));
 }
@@ -264,14 +264,20 @@ fn options_are_changed_and_reset_by_clicking() {
 
         click(&mut app, options);
         click(&mut app, "ON");
-        click(&mut app, "150%");
+        // The numbers of the scale are just below the places they name.
+        let [lowest, highest] =
+            ["50", "150"].map(|number| place(&mut app, number) - Vec2::Y * 16.0);
+        drag(&mut app, highest, highest);
         let changed = settings(&app);
+        drag(&mut app, highest, lowest.lerp(highest, 0.2));
+        let dragged = settings(&app);
         click(&mut app, "RESET TO DEFAULTS");
         let reset = settings(&app);
         click(&mut app, "BACK");
 
         assert!(changed.momentum);
         assert_eq!(changed.gravity_percent, 150);
+        assert_eq!(dragged.gravity_percent, 70);
         assert_eq!(reset, Settings::default());
         assert!(shows(&mut app, "LANDER"));
     }

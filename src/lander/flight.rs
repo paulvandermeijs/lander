@@ -170,7 +170,7 @@ fn boundary_acceleration(terrain: &Terrain, position: Vec3, velocity: Vec3) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::GRAVITY_LEVELS;
+    use crate::settings::GRAVITY_RANGE;
 
     #[test]
     fn full_lander_with_two_heavy_crates_can_still_climb() {
@@ -184,15 +184,12 @@ mod tests {
     fn full_lander_with_two_heavy_crates_can_still_climb_in_the_strongest_gravity() {
         let mut lander = Lander::new();
         lander.payload = 2_000.0;
-        let strongest = GRAVITY_LEVELS.into_iter().map(|gravity_percent| {
-            let settings = Settings {
-                gravity_percent,
-                ..default()
-            };
-            settings.gravity()
-        });
+        let settings = Settings {
+            gravity_percent: *GRAVITY_RANGE.end(),
+            ..default()
+        };
 
-        assert!(strongest.fold(0.0, f32::max) * 1.2 < lander.full_lift());
+        assert!(settings.gravity() * 1.2 < lander.full_lift());
     }
 
     #[test]

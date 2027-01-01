@@ -13,6 +13,7 @@ mod props;
 mod reflected_light;
 mod rocks;
 mod sky;
+mod soil_table;
 pub mod surface;
 pub mod textures;
 
@@ -32,6 +33,7 @@ pub fn plugin(app: &mut App) {
         camera::plugin,
         sky::plugin,
         reflected_light::plugin,
+        soil_table::plugin,
         surface::plugin,
         rocks::plugin,
         lander_model::plugin,

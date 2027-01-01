@@ -15,13 +15,14 @@ struct Regolith {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> regolith: Regolith;
 
-fn hash2(cell: vec2<f32>) -> vec2<f32> {
-    var q = vec2<u32>(vec2<i32>(cell));
-    q = q * vec2<u32>(1597334677u, 3812015801u);
-    let n = (q.x ^ q.y) * 1597334677u;
-    let m = (n ^ (n >> 15u)) * 2246822519u;
-    let k = (m ^ (m >> 13u)) * 3266489917u;
-    return vec2<f32>(f32(n >> 8u), f32(k >> 8u)) / 16777216.0;
+// Random numbers for every cell of a grid, see `soil_table.rs`. They repeat
+// after TABLE_SIZE cells, which is a power of two.
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var heights: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(102) var pits: texture_2d<f32>;
+const TABLE_SIZE = 1024;
+
+fn entry(cell: vec2<f32>) -> vec2<i32> {
+    return vec2<i32>(cell) & vec2<i32>(TABLE_SIZE - 1);
 }
 
 // Value noise with its gradient: x is the value, yz the derivative.
@@ -30,10 +31,12 @@ fn noised(p: vec2<f32>) -> vec3<f32> {
     let f = p - i;
     let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     let du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
-    let a = hash2(i).x;
-    let b = hash2(i + vec2(1.0, 0.0)).x;
-    let c = hash2(i + vec2(0.0, 1.0)).x;
-    let d = hash2(i + vec2(1.0, 1.0)).x;
+    // The heights at the corners of the cell.
+    let h = textureLoad(heights, entry(i), 0);
+    let a = h.x;
+    let b = h.y;
+    let c = h.z;
+    let d = h.w;
     let k1 = b - a;
     let k2 = c - a;
     let k4 = a - b - c + d;
@@ -66,11 +69,12 @@ fn craters(p: vec2<f32>, cell: f32, depth: f32, density: f32, weight: f32) -> ve
                 continue;
             }
             let corner = home + step;
-            let kind = hash2(corner - 91.0);
+            let pit = textureLoad(pits, entry(corner), 0);
+            let place = pit.xy;
+            let kind = pit.zw;
             if kind.x > density {
                 continue;
             }
-            let place = hash2(corner + 17.0);
             let radius = 0.12 + 0.26 * kind.y * kind.y;
             let offset = q - corner - place;
             let r = length(offset) / radius;
@@ -92,6 +96,11 @@ fn visible(size: f32, footprint: f32) -> f32 {
     return 1.0 - smoothstep(0.18, 0.55, footprint / size);
 }
 
+// Turns `v` by the angle of which `by` holds the cosine and the sine.
+fn rotated(v: vec2<f32>, by: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(by.x * v.x - by.y * v.y, by.y * v.x + by.x * v.y);
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
@@ -105,22 +114,28 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var tone = 0.0;
     var size = 38.0;
     var turn = p;
+    // Every octave is turned by another 0.65 rad, which hides the grid.
+    let step = vec2<f32>(0.7960838, 0.6051864);
+    var heading = vec2<f32>(1.0, 0.0);
     for (var octave = 0; octave < 10; octave++) {
         let weight = visible(size, footprint);
-        if weight > 0.0 {
-            let n = noised(turn / size + f32(octave) * 13.7);
-            // Undo the rotation of the coordinates for the derivative.
-            let angle = f32(octave) * 0.65;
-            let c = cos(angle);
-            let s = sin(angle);
-            let gradient = vec2<f32>(c * n.y + s * n.z, -s * n.y + c * n.z);
-            let strength = select(0.22, 0.13, octave < 3);
-            slope += gradient * strength * weight;
-            tone += (n.x - 0.5) * weight * 0.2;
+        // The next ones are smaller still.
+        if weight <= 0.0 {
+            break;
         }
+        let n = noised(turn / size + f32(octave) * 13.7);
+        // Undo the rotation of the coordinates for the derivative.
+        let gradient = vec2<f32>(
+            heading.x * n.y + heading.y * n.z,
+            -heading.y * n.y + heading.x * n.z,
+        );
+        let strength = select(0.22, 0.13, octave < 3);
+        slope += gradient * strength * weight;
+        tone += (n.x - 0.5) * weight * 0.2;
+
         size *= 0.47;
-        let next = f32(octave + 1) * 0.65;
-        turn = vec2<f32>(cos(next) * p.x - sin(next) * p.y, sin(next) * p.x + cos(next) * p.y);
+        turn = rotated(turn, step);
+        heading = rotated(heading, step);
     }
 
     slope += craters(p + 71.0, 21.0, 0.3, 0.3, visible(7.0, footprint));

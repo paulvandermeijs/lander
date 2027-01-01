@@ -54,6 +54,38 @@ const SCATTERED = 1;
 const COMMON = 2;
 const DENSE = 3;
 
+// Where a spot is among the craters around it.
+struct Crossing {
+    spot: vec2<f32>,
+    // One bit for every neighbour with a crater that reaches this quarter of the
+    // cell.
+    near: u32,
+    gradient: vec2<f32>,
+}
+
+// Adds the slope of the next crater that is near. Returns whether more follow.
+fn add_crater(crossing: ptr<function, Crossing>) -> bool {
+    let near = (*crossing).near;
+    if near == 0u {
+        return false;
+    }
+    (*crossing).near = near & (near - 1u);
+    let index = i32(firstTrailingBit(near));
+    let corner = floor((*crossing).spot) + vec2<f32>(f32(index % 3 - 1), f32(index / 3 - 1));
+    let pit = textureLoad(pits, entry(corner, PITS_SIZE), 0);
+    let offset = (*crossing).spot - corner - pit.xy;
+    let away = length(offset);
+    let r = away / pit.z;
+    if r < 1.9 {
+        let direction = offset / max(away, 1e-4);
+        // Slope of a bowl inside the rim and of a fading apron outside.
+        let bowl = 2.0 * r * (1.0 - smoothstep(0.75, 1.05, r));
+        let apron = -0.75 * smoothstep(0.85, 1.1, r) * (1.0 - smoothstep(1.1, 1.9, r));
+        (*crossing).gradient += direction * (bowl + apron);
+    }
+    return (*crossing).near != 0u;
+}
+
 // Gradient of small craters, one per cell at most. Without weight there is
 // nothing to compute.
 fn craters(p: vec2<f32>, cell: f32, depth: f32, density: i32, weight: f32) -> vec2<f32> {
@@ -61,30 +93,18 @@ fn craters(p: vec2<f32>, cell: f32, depth: f32, density: i32, weight: f32) -> ve
         return vec2<f32>(0.0);
     }
     let q = p / cell;
-    let home = floor(q);
-    // One bit for every neighbour with a crater that reaches this quarter of the
-    // cell. Mostly there is none.
-    var near = textureLoad(reaches, entry(floor(q * 2.0), 2 * PITS_SIZE), 0)[density];
-    var gradient = vec2<f32>(0.0);
-    while near != 0u {
-        let index = i32(firstTrailingBit(near));
-        near &= near - 1u;
-        let corner = home + vec2<f32>(f32(index % 3 - 1), f32(index / 3 - 1));
-        let pit = textureLoad(pits, entry(corner, PITS_SIZE), 0);
-        let radius = pit.z;
-        let offset = q - corner - pit.xy;
-        let away = length(offset);
-        let r = away / radius;
-        if r > 1.9 {
-            continue;
+    let near = textureLoad(reaches, entry(floor(q * 2.0), 2 * PITS_SIZE), 0)[density];
+    var crossing = Crossing(q, near, vec2<f32>(0.0));
+    // Written out, because a loop is slow on some graphics chips. Five craters
+    // hardly ever meet.
+    if add_crater(&crossing) {
+        if add_crater(&crossing) {
+            if add_crater(&crossing) {
+                let more = add_crater(&crossing);
+            }
         }
-        let direction = offset / max(away, 1e-4);
-        // Slope of a bowl inside the rim and of a fading apron outside.
-        let bowl = 2.0 * r * (1.0 - smoothstep(0.75, 1.05, r));
-        let apron = -0.75 * smoothstep(0.85, 1.1, r) * (1.0 - smoothstep(1.1, 1.9, r));
-        gradient += direction * (bowl + apron);
     }
-    return gradient * depth * weight;
+    return crossing.gradient * depth * weight;
 }
 
 // How much of a detail of this size survives at the current distance.

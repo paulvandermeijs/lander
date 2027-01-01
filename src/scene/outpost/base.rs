@@ -1,8 +1,6 @@
 //! # Base
 //!
-//! The habitats, the modules on legs and everything around them.
-
-use std::f32::consts::PI;
+//! The habitats on their scaffolding and everything around them.
 
 use bevy::prelude::*;
 
@@ -20,16 +18,9 @@ use crate::{
 /// first sector.
 const SUNNY: f32 = 0.72;
 
-const HABITAT_SIZE: f32 = 11.0;
-const MODULE_SIZE: f32 = 6.8;
-
-/// Middle of the left docking port of a module of size 1 that stands with its
-/// row of windows to the front.
-const PORT: Vec3 = Vec3::new(-0.332, 0.459, -0.057);
-
-/// Height of the axis of the tunnel at size 1.
-const TUNNEL_AXIS: f32 = 0.135;
-const TUNNEL_SIZE: f32 = 4.9;
+/// Height of the axis of the corridor and its width, at size 1.
+const CORRIDOR_AXIS: f32 = 0.305;
+const CORRIDOR_WIDTH: f32 = 0.24;
 
 const MAST_SIZE: f32 = 11.5;
 
@@ -44,24 +35,23 @@ pub(super) fn props(terrain: &Terrain, site: &Site) -> Vec<(Prop, Transform)> {
         Vec3::new(x, terrain.height(x, z), z)
     };
 
-    let habitat = ground(12.6, -20.0);
-    let module = ground(23.6, -20.0);
-    let port = module + PORT * MODULE_SIZE;
-    // The tunnel starts inside the side wall of the habitat.
-    let wall = Vec3::new(habitat.x + 4.7, port.y, port.z);
+    // Both ends of the corridor are inside the hulls.
+    let habitat = ground(-9.5, -21.0);
+    let hub = ground(12.5, -22.0);
+    let corridor = (hub - Vec3::X * 4.2, habitat + Vec3::new(3.0, 0.0, -0.5));
 
     let mut props = vec![
-        (Prop::Habitat, facing(habitat, 0.0, HABITAT_SIZE)),
-        (Prop::Habitat, facing(ground(-9.6, -20.5), 0.3, 7.6)),
-        (Prop::Module, facing(module, PI, MODULE_SIZE)),
+        (Prop::Habitat, facing(habitat, 0.6, 12.5)),
+        (Prop::Hub, facing(hub, 0.0, 15.0)),
         (
-            Prop::Module,
-            facing(ground(-1.8, -28.0), PI + 0.2, MODULE_SIZE),
+            Prop::Corridor,
+            corridor_between(corridor.0, corridor.1, 4.1),
         ),
-        (Prop::Tunnel, tunnel(wall, port)),
-        (Prop::Tanks, facing(ground(-17.6, -16.5), 0.15, 6.3)),
-        (Prop::Solar, facing(ground(-14.0, -26.5), SUNNY, 6.8)),
-        (Prop::Solar, facing(ground(31.5, -21.0), SUNNY, 6.8)),
+        (Prop::Tanks, facing(ground(-19.3, -17.5), -0.55, 7.4)),
+        (Prop::Tower, facing(ground(21.5, -31.0), 0.2, 15.5)),
+        (Prop::Container, facing(ground(25.0, -16.0), -0.25, 8.4)),
+        (Prop::Solar, facing(ground(-17.5, -29.0), SUNNY, 8.0)),
+        (Prop::Solar, facing(ground(32.5, -25.0), SUNNY, 8.0)),
         (Prop::Mast, mast(terrain, site)),
     ];
     for index in 0..terrain.sites.len() - 1 {
@@ -81,18 +71,20 @@ pub(super) fn beacon(kit: &mut Kit, terrain: &Terrain, site: &Site) {
 // Helper functions
 
 fn mast(terrain: &Terrain, site: &Site) -> Transform {
-    let (x, z) = (site.x + 5.2, -21.5);
+    let (x, z) = (site.x + 1.5, -27.0);
     let foot = Vec3::new(x, terrain.height(x, z), z);
     facing(foot, -0.5, MAST_SIZE)
 }
 
-/// A tunnel between two points, as long as the distance between them.
-fn tunnel(from: Vec3, to: Vec3) -> Transform {
-    let rotation = Quat::from_rotation_arc(Vec3::Z, (to - from).normalize());
-    let axis = rotation * Vec3::Y * TUNNEL_AXIS * TUNNEL_SIZE;
-    Transform::from_translation(from.midpoint(to) - axis)
-        .with_rotation(rotation)
-        .with_scale(Vec3::new(TUNNEL_SIZE, TUNNEL_SIZE, from.distance(to)))
+/// A corridor between two points on the ground, with its axis `height` above
+/// the first one.
+fn corridor_between(from: Vec3, to: Vec3, height: f32) -> Transform {
+    let along = (to - from).with_y(0.0);
+    let rise = height / CORRIDOR_AXIS;
+    let width = height * 0.65 / CORRIDOR_WIDTH;
+    Transform::from_translation(from.midpoint(to).with_y(from.y))
+        .with_rotation(Quat::from_rotation_arc(Vec3::Z, along.normalize()))
+        .with_scale(Vec3::new(width, rise, along.length()))
 }
 
 #[cfg(test)]
@@ -100,15 +92,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tunnel_reaches_from_end_to_end() {
-        let (from, to) = (Vec3::new(1.0, 4.0, -2.0), Vec3::new(5.0, 4.5, -2.0));
+    fn corridor_reaches_from_end_to_end() {
+        let (from, to) = (Vec3::new(1.0, 4.0, -2.0), Vec3::new(9.0, 4.5, -3.0));
 
-        let pose = tunnel(from, to);
+        let pose = corridor_between(from, to, 3.0);
 
-        let start = pose * Vec3::new(0.0, TUNNEL_AXIS, -0.5);
-        let end = pose * Vec3::new(0.0, TUNNEL_AXIS, 0.5);
-        assert!(start.distance(from) < 1e-4);
-        assert!(end.distance(to) < 1e-4);
+        let start = pose * Vec3::new(0.0, CORRIDOR_AXIS, -0.5);
+        let end = pose * Vec3::new(0.0, CORRIDOR_AXIS, 0.5);
+        assert!(start.distance(from + Vec3::Y * 3.0) < 1e-4);
+        assert!(end.distance(to.with_y(from.y) + Vec3::Y * 3.0) < 1e-4);
     }
 
     #[test]

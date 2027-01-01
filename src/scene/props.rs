@@ -16,9 +16,11 @@ const WINDOW_LIGHT: f32 = 2.2;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Prop {
     Habitat,
-    Module,
-    Tunnel,
+    Hub,
+    Corridor,
     Tanks,
+    Tower,
+    Container,
     Solar,
     Mast,
     Pallet,
@@ -28,11 +30,13 @@ pub enum Prop {
 }
 
 impl Prop {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 12] = [
         Self::Habitat,
-        Self::Module,
-        Self::Tunnel,
+        Self::Hub,
+        Self::Corridor,
         Self::Tanks,
+        Self::Tower,
+        Self::Container,
         Self::Solar,
         Self::Mast,
         Self::Pallet,
@@ -44,9 +48,11 @@ impl Prop {
     fn file(self) -> &'static str {
         match self {
             Self::Habitat => "embedded://lander/scene/props/habitat.glb",
-            Self::Module => "embedded://lander/scene/props/module.glb",
-            Self::Tunnel => "embedded://lander/scene/props/tunnel.glb",
+            Self::Hub => "embedded://lander/scene/props/hub.glb",
+            Self::Corridor => "embedded://lander/scene/props/corridor.glb",
             Self::Tanks => "embedded://lander/scene/props/tanks.glb",
+            Self::Tower => "embedded://lander/scene/props/tower.glb",
+            Self::Container => "embedded://lander/scene/props/container.glb",
             Self::Solar => "embedded://lander/scene/props/solar.glb",
             Self::Mast => "embedded://lander/scene/props/mast.glb",
             Self::Pallet => "embedded://lander/scene/props/pallet.glb",
@@ -57,7 +63,7 @@ impl Prop {
     }
 
     fn has_windows(self) -> bool {
-        matches!(self, Self::Habitat | Self::Module)
+        matches!(self, Self::Habitat | Self::Hub | Self::Corridor)
     }
 }
 
@@ -76,9 +82,11 @@ impl Props {
 /// Loads the models before anything is built with them.
 pub fn plugin(app: &mut App) {
     embedded_asset!(app, "props/habitat.glb");
-    embedded_asset!(app, "props/module.glb");
-    embedded_asset!(app, "props/tunnel.glb");
+    embedded_asset!(app, "props/hub.glb");
+    embedded_asset!(app, "props/corridor.glb");
     embedded_asset!(app, "props/tanks.glb");
+    embedded_asset!(app, "props/tower.glb");
+    embedded_asset!(app, "props/container.glb");
     embedded_asset!(app, "props/solar.glb");
     embedded_asset!(app, "props/mast.glb");
     embedded_asset!(app, "props/pallet.glb");

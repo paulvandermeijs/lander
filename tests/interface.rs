@@ -126,6 +126,38 @@ fn h_key_leaves_only_the_values_for_landing() {
     assert!(shows(&mut app, "SCORE"));
 }
 
+/// Where the middle of a text is on the screen.
+fn place(app: &mut App, wanted: &str) -> Vec2 {
+    let mut query = app.world_mut().query::<(&Text, &UiGlobalTransform)>();
+    query
+        .iter(app.world())
+        .find(|(text, _)| text.0 == wanted)
+        .map(|(_, transform)| transform.translation)
+        .expect("text is on the screen")
+}
+
+#[test]
+fn minimized_flight_data_is_a_square_next_to_the_fuel() {
+    for (width, height, compact) in [(1440, 810, false), (390, 844, true), (844, 390, true)] {
+        let mut app = start(width, height, compact);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::KeyH);
+
+        let top_left = place(&mut app, "ALTITUDE");
+        let top_right = place(&mut app, "VERTICAL");
+        let bottom_left = place(&mut app, "ATTITUDE");
+        let bottom_right = place(&mut app, "LATERAL");
+        let fuel = place(&mut app, "FUEL");
+
+        assert!((top_left.y - top_right.y).abs() < 1.0);
+        assert!((bottom_left.y - bottom_right.y).abs() < 1.0);
+        assert!(bottom_left.y > top_left.y + 30.0);
+        assert!(top_right.x > top_left.x + 60.0);
+        assert!(fuel.x > top_right.x + 60.0);
+        assert!(!shows(&mut app, "HOLD"));
+    }
+}
+
 #[test]
 fn every_screen_works_in_every_shape() {
     for (width, height, compact) in [(1440, 810, false), (390, 844, true), (844, 390, true)] {

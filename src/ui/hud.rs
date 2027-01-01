@@ -58,10 +58,9 @@ fn spawn(
     }
     match (window.shape, minimized.0) {
         (Shape::Wide, false) => spawn_wide(&mut commands),
-        (Shape::Wide, true) => spawn_strip(&mut commands),
         (Shape::Tall, false) => spawn_tall(&mut commands),
-        (Shape::Tall, true) => spawn_tall_strip(&mut commands),
-        (Shape::Low, minimized) => spawn_low(&mut commands, minimized),
+        (Shape::Low, false) => spawn_low(&mut commands),
+        (shape, true) => spawn_minimized(&mut commands, shape),
     }
 }
 
@@ -146,27 +145,50 @@ fn instruments(parent: &mut ChildSpawnerCommands, readouts: &[(Readout, Cell)]) 
         });
 }
 
-fn spawn_strip(commands: &mut Commands) {
-    const WIDTH: f32 = 700.0;
-    let node = Node {
-        left: percent(50),
-        bottom: px(14),
-        width: px(WIDTH),
-        height: px(TABLE_HEIGHT / 2.0),
-        margin: UiRect::left(px(-WIDTH / 2.0)),
+/// Only the values for landing: the flight data in a square, in the same places
+/// as in the large table, and the fuel next to it.
+fn spawn_minimized(commands: &mut Commands, shape: Shape) {
+    const WIDTH: f32 = 480.0;
+    let corner = Node {
+        top: px(8),
+        right: px(8),
+        height: px(COMPACT_ROW * 2.0),
         ..default()
     };
-    root(commands, FlexDirection::Column, node).with_children(|parent| {
-        instruments(
-            parent,
-            &[
-                (Readout::Altitude, Cell::fixed(104.0, 23.0)),
-                (Readout::Descent, Cell::fixed(156.0, 23.0)),
-                (Readout::Drift, Cell::fixed(156.0, 23.0)),
-                (Readout::Attitude, Cell::fixed(140.0, 23.0)),
-                (Readout::Fuel, Cell::flexible(1.0, 23.0)),
-            ],
-        );
+    let (node, size) = match shape {
+        Shape::Wide => {
+            let node = Node {
+                left: percent(50),
+                bottom: px(14),
+                width: px(WIDTH),
+                height: px(TABLE_HEIGHT),
+                margin: UiRect::left(px(-WIDTH / 2.0)),
+                ..default()
+            };
+            (node, 23.0)
+        }
+        Shape::Tall => {
+            let node = Node {
+                left: px(8),
+                ..corner
+            };
+            (node, 19.0)
+        }
+        Shape::Low => {
+            let node = Node {
+                width: px(330),
+                ..corner
+            };
+            (node, 19.0)
+        }
+    };
+    let cell = Cell::flexible(1.0, size);
+    root(commands, FlexDirection::Row, node).with_children(|parent| {
+        columns(parent, percent(67), |rows| {
+            rows[0].extend([(Readout::Altitude, cell), (Readout::Descent, cell)]);
+            rows[1].extend([(Readout::Attitude, cell), (Readout::Drift, cell)]);
+        });
+        instrument::spawn(parent, Readout::Fuel, cell.tall());
     });
 }
 
@@ -216,49 +238,26 @@ fn spawn_tall(commands: &mut Commands) {
     });
 }
 
-fn spawn_tall_strip(commands: &mut Commands) {
-    let cell = |grow| Cell::flexible(grow, 15.0);
-    let node = Node {
-        top: px(8),
-        left: px(8),
-        right: px(8),
-        height: px(COMPACT_ROW),
-        ..default()
-    };
-    root(commands, FlexDirection::Column, node).with_children(|parent| {
-        let strip = [
-            (Readout::Altitude, cell(1.0)),
-            (Readout::Descent, cell(1.3)),
-            (Readout::Drift, cell(1.3)),
-            (Readout::Attitude, cell(1.0)),
-            (Readout::Fuel, cell(0.9)),
-        ];
-        instruments(parent, &strip);
-    });
-}
-
 /// Leaves the bottom corners of the screen free for the thumbs of the player.
-fn spawn_low(commands: &mut Commands, minimized: bool) {
+fn spawn_low(commands: &mut Commands) {
     let cell = Cell::flexible(1.0, 19.0);
     let corner = Node {
         top: px(8),
         height: px(COMPACT_ROW * 2.0),
         ..default()
     };
-    if !minimized {
-        let left = Node {
-            left: px(8),
-            width: px(216),
-            ..corner.clone()
-        };
-        root(commands, FlexDirection::Column, left).with_children(|parent| {
-            instruments(parent, &[(Readout::Score, cell), (Readout::Sector, cell)]);
-            instruments(
-                parent,
-                &[(Readout::Remaining, cell), (Readout::Landers, cell)],
-            );
-        });
-    }
+    let left = Node {
+        left: px(8),
+        width: px(216),
+        ..corner.clone()
+    };
+    root(commands, FlexDirection::Column, left).with_children(|parent| {
+        instruments(parent, &[(Readout::Score, cell), (Readout::Sector, cell)]);
+        instruments(
+            parent,
+            &[(Readout::Remaining, cell), (Readout::Landers, cell)],
+        );
+    });
     let right = Node {
         right: px(8),
         width: px(180),

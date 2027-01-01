@@ -1,5 +1,6 @@
 """Second step after convert.py: takes the painted light out of the
-colours, derives metal and roughness from them, bakes the shade of corners and writes lander.glb.
+colours, derives metal and roughness from them, bakes the shade of corners and
+writes lander.glb. soften.py is the last step.
 
     python3 finish.py output-folder lander.glb
 """

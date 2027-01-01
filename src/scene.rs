@@ -10,6 +10,7 @@ mod lander_model;
 mod model_file;
 mod outpost;
 mod props;
+mod reflected_light;
 mod rocks;
 mod sky;
 pub mod surface;
@@ -30,6 +31,7 @@ pub fn plugin(app: &mut App) {
         props::plugin,
         camera::plugin,
         sky::plugin,
+        reflected_light::plugin,
         surface::plugin,
         rocks::plugin,
         lander_model::plugin,

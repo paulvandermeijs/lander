@@ -43,19 +43,34 @@ fn noised(p: vec2<f32>) -> vec3<f32> {
     );
 }
 
-// Gradient of small craters, one per cell at most.
-fn craters(p: vec2<f32>, cell: f32, depth: f32, density: f32) -> vec2<f32> {
+// Largest distance in cells at which a crater still shows.
+const REACH = 0.73;
+
+// Gradient of small craters, one per cell at most. Without weight
+// there is nothing to compute.
+fn craters(p: vec2<f32>, cell: f32, depth: f32, density: f32, weight: f32) -> vec2<f32> {
+    if weight <= 0.0 {
+        return vec2<f32>(0.0);
+    }
     let q = p / cell;
     let home = floor(q);
+    let inside = q - home;
     var gradient = vec2<f32>(0.0);
     for (var x = -1; x <= 1; x++) {
         for (var y = -1; y <= 1; y++) {
-            let corner = home + vec2<f32>(f32(x), f32(y));
-            let place = hash2(corner + 17.0);
+            // Craters reach less than 0.73 cells far, so most neighbours are out
+            // of reach whatever is in them.
+            let step = vec2<f32>(f32(x), f32(y));
+            let gap = max(max(step - inside, inside - step - 1.0), vec2(0.0));
+            if dot(gap, gap) > REACH * REACH {
+                continue;
+            }
+            let corner = home + step;
             let kind = hash2(corner - 91.0);
             if kind.x > density {
                 continue;
             }
+            let place = hash2(corner + 17.0);
             let radius = 0.12 + 0.26 * kind.y * kind.y;
             let offset = q - corner - place;
             let r = length(offset) / radius;
@@ -69,7 +84,7 @@ fn craters(p: vec2<f32>, cell: f32, depth: f32, density: f32) -> vec2<f32> {
             gradient += direction * (bowl + apron) * depth;
         }
     }
-    return gradient;
+    return gradient * weight;
 }
 
 // How much of a detail of this size survives at the current distance.
@@ -108,11 +123,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         turn = vec2<f32>(cos(next) * p.x - sin(next) * p.y, sin(next) * p.x + cos(next) * p.y);
     }
 
-    slope += craters(p + 71.0, 21.0, 0.3, 0.3) * visible(7.0, footprint);
-    slope += craters(p - 57.0, 7.5, 0.34, 0.3) * visible(2.6, footprint);
-    slope += craters(p, 2.6, 0.36, 0.2) * visible(0.9, footprint);
-    slope += craters(p + 40.0, 0.9, 0.42, 0.28) * visible(0.3, footprint);
-    slope += craters(p - 23.0, 0.31, 0.45, 0.45) * visible(0.1, footprint);
+    slope += craters(p + 71.0, 21.0, 0.3, 0.3, visible(7.0, footprint));
+    slope += craters(p - 57.0, 7.5, 0.34, 0.3, visible(2.6, footprint));
+    slope += craters(p, 2.6, 0.36, 0.2, visible(0.9, footprint));
+    slope += craters(p + 40.0, 0.9, 0.42, 0.28, visible(0.3, footprint));
+    slope += craters(p - 23.0, 0.31, 0.45, 0.45, visible(0.1, footprint));
 
     let relief = regolith.sun.w;
     let up = normalize(in.world_normal);

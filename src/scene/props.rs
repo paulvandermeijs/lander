@@ -15,8 +15,8 @@ const WINDOW_LIGHT: f32 = 2.2;
 /// An object with a model of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Prop {
-    Dome,
-    Cabin,
+    Habitat,
+    Module,
     Tunnel,
     Tanks,
     Solar,
@@ -29,8 +29,8 @@ pub enum Prop {
 
 impl Prop {
     const ALL: [Self; 10] = [
-        Self::Dome,
-        Self::Cabin,
+        Self::Habitat,
+        Self::Module,
         Self::Tunnel,
         Self::Tanks,
         Self::Solar,
@@ -43,8 +43,8 @@ impl Prop {
 
     fn file(self) -> &'static str {
         match self {
-            Self::Dome => "embedded://lander/scene/props/dome.glb",
-            Self::Cabin => "embedded://lander/scene/props/cabin.glb",
+            Self::Habitat => "embedded://lander/scene/props/habitat.glb",
+            Self::Module => "embedded://lander/scene/props/module.glb",
             Self::Tunnel => "embedded://lander/scene/props/tunnel.glb",
             Self::Tanks => "embedded://lander/scene/props/tanks.glb",
             Self::Solar => "embedded://lander/scene/props/solar.glb",
@@ -57,7 +57,7 @@ impl Prop {
     }
 
     fn has_windows(self) -> bool {
-        matches!(self, Self::Dome | Self::Cabin)
+        matches!(self, Self::Habitat | Self::Module)
     }
 }
 
@@ -75,8 +75,8 @@ impl Props {
 
 /// Loads the models before anything is built with them.
 pub fn plugin(app: &mut App) {
-    embedded_asset!(app, "props/dome.glb");
-    embedded_asset!(app, "props/cabin.glb");
+    embedded_asset!(app, "props/habitat.glb");
+    embedded_asset!(app, "props/module.glb");
     embedded_asset!(app, "props/tunnel.glb");
     embedded_asset!(app, "props/tanks.glb");
     embedded_asset!(app, "props/solar.glb");

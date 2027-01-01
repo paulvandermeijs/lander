@@ -1,6 +1,8 @@
 //! # Base
 //!
-//! The domes, the round cabins and everything around them.
+//! The habitats, the modules on legs and everything around them.
+
+use std::f32::consts::PI;
 
 use bevy::prelude::*;
 
@@ -18,15 +20,16 @@ use crate::{
 /// first sector.
 const SUNNY: f32 = 0.72;
 
-const CABIN_SIZE: f32 = 6.4;
+const HABITAT_SIZE: f32 = 11.0;
+const MODULE_SIZE: f32 = 6.8;
 
-/// Middle of the docking collar of a cabin of size 1: its distance to the middle
-/// of the cabin and its height.
-const COLLAR: Vec2 = Vec2::new(0.5, 0.591);
+/// Middle of the left docking port of a module of size 1 that stands with its
+/// row of windows to the front.
+const PORT: Vec3 = Vec3::new(-0.332, 0.459, -0.057);
 
 /// Height of the axis of the tunnel at size 1.
-const TUNNEL_AXIS: f32 = 0.136;
-const TUNNEL_SIZE: f32 = 4.7;
+const TUNNEL_AXIS: f32 = 0.135;
+const TUNNEL_SIZE: f32 = 4.9;
 
 const MAST_SIZE: f32 = 11.5;
 
@@ -41,21 +44,24 @@ pub(super) fn props(terrain: &Terrain, site: &Site) -> Vec<(Prop, Transform)> {
         Vec3::new(x, terrain.height(x, z), z)
     };
 
-    let dome = ground(11.7, -19.5);
-    let near = ground(21.9, -19.5);
-    let collar = near + Vec3::new(-COLLAR.x, COLLAR.y, 0.0) * CABIN_SIZE;
-    // The tunnel starts inside the round wall of the dome.
-    let wall = (dome + Vec3::X * 3.3).with_y(collar.y);
+    let habitat = ground(12.6, -20.0);
+    let module = ground(23.6, -20.0);
+    let port = module + PORT * MODULE_SIZE;
+    // The tunnel starts inside the side wall of the habitat.
+    let wall = Vec3::new(habitat.x + 4.7, port.y, port.z);
 
     let mut props = vec![
-        (Prop::Dome, facing(dome, 0.0, 9.6)),
-        (Prop::Dome, facing(ground(-9.6, -20.0), 0.35, 6.6)),
-        (Prop::Cabin, facing(near, 0.0, CABIN_SIZE)),
-        (Prop::Cabin, facing(ground(-2.2, -27.0), 0.15, CABIN_SIZE)),
-        (Prop::Tunnel, tunnel(wall, collar)),
+        (Prop::Habitat, facing(habitat, 0.0, HABITAT_SIZE)),
+        (Prop::Habitat, facing(ground(-9.6, -20.5), 0.3, 7.6)),
+        (Prop::Module, facing(module, PI, MODULE_SIZE)),
+        (
+            Prop::Module,
+            facing(ground(-1.8, -28.0), PI + 0.2, MODULE_SIZE),
+        ),
+        (Prop::Tunnel, tunnel(wall, port)),
         (Prop::Tanks, facing(ground(-17.6, -16.5), 0.15, 6.3)),
-        (Prop::Solar, facing(ground(-14.2, -25.0), SUNNY, 6.4)),
-        (Prop::Solar, facing(ground(30.0, -21.0), SUNNY, 6.4)),
+        (Prop::Solar, facing(ground(-14.0, -26.5), SUNNY, 6.8)),
+        (Prop::Solar, facing(ground(31.5, -21.0), SUNNY, 6.8)),
         (Prop::Mast, mast(terrain, site)),
     ];
     for index in 0..terrain.sites.len() - 1 {

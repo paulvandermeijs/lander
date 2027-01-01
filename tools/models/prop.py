@@ -1,11 +1,11 @@
 """Prepares a building or a crate exported from Tripo for the game.
 
-    python3 prop.py tripo-export.glb prop.glb triangles texture-size [lowest-window]
+    python3 prop.py tripo-export.glb prop.glb triangles texture-size [lowest highest [darkness]]
 
 Reduces the number of triangles, bakes the look of the original into new
 textures and gives the white paint and the gold the same colours as the lander.
-Dark glass above the height `lowest-window` gets a warm light. Decode the export
-first with `npx @gltf-transform/cli dequantize`.
+Glass between the heights `lowest` and `highest` and not brighter than `darkness`
+gets a warm light. Decode the export first with `npx @gltf-transform/cli dequantize`.
 """
 import math
 import os
@@ -15,10 +15,12 @@ import tempfile
 import bpy
 import numpy as np
 from PIL import Image, ImageFilter
+from mathutils import Matrix
 
 SOURCE, TARGET = sys.argv[1:3]
 TRIANGLES, SIZE = int(sys.argv[3]), int(sys.argv[4])
-LOWEST_WINDOW = float(sys.argv[5]) if len(sys.argv) > 5 else None
+WINDOWS = tuple(map(float, sys.argv[5:7])) or None
+DARKNESS = float(sys.argv[7]) if len(sys.argv) > 7 else 0.33
 EDGE = math.radians(42)
 
 ORANGE_HUE = 0.052
@@ -40,6 +42,8 @@ scene = bpy.context.scene
 high = next(o for o in scene.objects if o.type == "MESH")
 select(high)
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+ground = min(v.co.z for v in high.data.vertices)
+high.data.transform(Matrix.Translation((0, 0, -ground)))
 low = high.copy()
 low.data = high.data.copy()
 bpy.context.collection.objects.link(low)
@@ -141,9 +145,15 @@ if (gold > 0.5).any():
 orange = (saturation > 0.6) & (value > 0.4) & ((hue < 0.075) | (hue > 0.96))
 hue[orange] = ORANGE_HUE
 
+# Solar cells are almost black on the Moon.
+cells = (saturation > 0.5) & (hue > 0.55) & (hue < 0.75)
+saturation[cells] *= 0.7
+value[cells] *= 0.5
+
 lit = None
-if LOWEST_WINDOW is not None:
-    glass = (value < 0.33) & (position[..., 2] > LOWEST_WINDOW)
+if WINDOWS is not None:
+    height = position[..., 2]
+    glass = (value < DARKNESS) & (height > WINDOWS[0]) & (height < WINDOWS[1])
     glass = Image.fromarray((glass * 255).astype("u1"))
     # Seams and screws are dark as well, but small.
     step = max(3, SIZE // 200 // 2 * 2 + 1)

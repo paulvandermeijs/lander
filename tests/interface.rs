@@ -141,6 +141,7 @@ fn minimized_flight_data_is_a_square_next_to_the_fuel() {
     for (width, height, compact) in [(1440, 810, false), (390, 844, true), (844, 390, true)] {
         let mut app = start(width, height, compact);
         press(&mut app, KeyCode::Enter);
+        assert!(shows(&mut app, "100%"));
         press(&mut app, KeyCode::KeyH);
 
         let top_left = place(&mut app, "ALTITUDE");
@@ -154,6 +155,7 @@ fn minimized_flight_data_is_a_square_next_to_the_fuel() {
         assert!(bottom_left.y > top_left.y + 30.0);
         assert!(top_right.x > top_left.x + 60.0);
         assert!(fuel.x > top_right.x + 60.0);
+        assert!(shows(&mut app, "100%"));
         assert!(!shows(&mut app, "HOLD"));
     }
 }

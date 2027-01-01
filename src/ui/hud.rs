@@ -26,7 +26,13 @@ struct Instruments;
 pub fn plugin(app: &mut App) {
     app.init_resource::<Gauges>().add_systems(
         Update,
-        (toggle, spawn, gauges::measure, instrument::show)
+        (
+            toggle,
+            spawn,
+            gauges::measure,
+            instrument::show,
+            instrument::fuel::show,
+        )
             .chain()
             .run_if(in_state(AppState::Playing)),
     );
@@ -148,7 +154,7 @@ fn instruments(parent: &mut ChildSpawnerCommands, readouts: &[(Readout, Cell)]) 
 /// Only the values for landing: the flight data in a square, in the same places
 /// as in the large table, and the fuel next to it.
 fn spawn_minimized(commands: &mut Commands, shape: Shape) {
-    const WIDTH: f32 = 480.0;
+    const WIDTH: f32 = 460.0;
     let corner = Node {
         top: px(8),
         right: px(8),
@@ -176,7 +182,7 @@ fn spawn_minimized(commands: &mut Commands, shape: Shape) {
         }
         Shape::Low => {
             let node = Node {
-                width: px(330),
+                width: px(370),
                 ..corner
             };
             (node, 19.0)
@@ -184,7 +190,7 @@ fn spawn_minimized(commands: &mut Commands, shape: Shape) {
     };
     let cell = Cell::flexible(1.0, size);
     root(commands, FlexDirection::Row, node).with_children(|parent| {
-        columns(parent, percent(67), |rows| {
+        columns(parent, percent(70), |rows| {
             rows[0].extend([(Readout::Altitude, cell), (Readout::Descent, cell)]);
             rows[1].extend([(Readout::Attitude, cell), (Readout::Drift, cell)]);
         });

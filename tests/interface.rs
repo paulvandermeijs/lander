@@ -266,7 +266,7 @@ fn options_are_changed_and_reset_by_clicking() {
         click(&mut app, "ON");
         // The numbers of the scale are just below the places they name.
         let [lowest, highest] =
-            ["50", "150"].map(|number| place(&mut app, number) - Vec2::Y * 16.0);
+            ["50", "150"].map(|number| place(&mut app, number) - Vec2::Y * 24.0);
         drag(&mut app, highest, highest);
         let changed = settings(&app);
         drag(&mut app, highest, lowest.lerp(highest, 0.2));

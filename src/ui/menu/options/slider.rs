@@ -7,15 +7,21 @@ use bevy::{prelude::*, window::PrimaryWindow};
 
 use crate::{
     settings::{GRAVITY_RANGE, GRAVITY_STEP, Settings},
-    ui::{FAINT, INK, LINE, label, sheet::Ruled},
+    ui::{
+        FAINT, INK, LINE, label,
+        sheet::{Ruled, border},
+    },
 };
 
-/// Height of the long lines on the scale, and that of the bar.
-const SCALE_HEIGHT: f32 = 20.0;
-const BAR_HEIGHT: f32 = 11.0;
+/// Height of the outlined bar. All measures are those of the fuel scale.
+const BAR_HEIGHT: f32 = 16.0;
 
-/// Width of the block at the end of the bar, which shows where to grab it.
-const GRIP_WIDTH: f32 = 8.0;
+/// Top of the ruler, which leaves a gap below the bar.
+const RULER_TOP: f32 = BAR_HEIGHT + 4.0;
+
+/// Height of the lines with a number, and of the others.
+const LONG_LINE: f32 = 12.0;
+const SHORT_LINE: f32 = 5.0;
 
 /// Steps between the lines with a number.
 const NUMBERED: u16 = 5;
@@ -24,11 +30,11 @@ const NUMBERED: u16 = 5;
 #[derive(Component)]
 pub(super) struct Slider;
 
-/// The ruled scale itself, as wide as the range.
+/// The bar with the ruler below it, as wide as the range.
 #[derive(Component)]
 pub(super) struct Scale;
 
-/// The filled part of the scale.
+/// The filled part of the bar.
 #[derive(Component)]
 pub(super) struct Bar;
 
@@ -40,7 +46,7 @@ pub(super) struct Reading;
 pub(super) fn spawn(parent: &mut ChildSpawnerCommands) {
     let node = Node {
         flex_grow: 1.0,
-        min_height: px(56),
+        min_height: px(60),
         align_items: AlignItems::Center,
         column_gap: px(22),
         padding: UiRect::new(px(26), px(14), px(6), px(6)),
@@ -51,9 +57,9 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands) {
         .with_children(|cell| {
             let node = Node {
                 flex_grow: 1.0,
-                height: px(SCALE_HEIGHT),
+                height: px(RULER_TOP + LONG_LINE),
                 // Keeps the scale and the numbers below it in the middle.
-                margin: UiRect::bottom(px(14)),
+                margin: UiRect::bottom(px(13)),
                 ..default()
             };
             cell.spawn((Scale, node)).with_children(rule);
@@ -92,36 +98,29 @@ pub(super) fn show(
 /// Draws the lines, the numbers and the bar.
 fn rule(scale: &mut ChildSpawnerCommands) {
     let lowest = *GRAVITY_RANGE.start();
-    scale
-        .spawn((Bar, bar_node(lowest), BackgroundColor(LINE)))
-        .with_child((
-            Node {
-                position_type: PositionType::Absolute,
-                right: px(-GRIP_WIDTH / 2.0),
-                bottom: px(0),
-                width: px(GRIP_WIDTH),
-                height: px(SCALE_HEIGHT),
-                ..default()
-            },
-            BackgroundColor(LINE),
-        ));
-    let line = |ruled, left, width, height| {
-        let node = Node {
-            position_type: PositionType::Absolute,
-            left,
-            bottom: px(0),
-            width,
-            height: px(height),
-            ..default()
-        };
-        (ruled, node, BackgroundColor(LINE))
+    scale.spawn((Bar, bar_node(lowest), BackgroundColor(LINE)));
+    let outline = Node {
+        position_type: PositionType::Absolute,
+        width: percent(100),
+        height: px(BAR_HEIGHT),
+        ..default()
     };
-    scale.spawn(line(Ruled::Across, px(0), percent(100), 0.0));
+    scale.spawn((outline, border()));
     for (index, gravity) in (0_u16..).zip(GRAVITY_RANGE.step_by(GRAVITY_STEP.into())) {
         let left = percent(share(gravity) * 100.0);
         let is_numbered = index % NUMBERED == 0;
-        let height = if is_numbered { SCALE_HEIGHT } else { 6.0 };
-        scale.spawn(line(Ruled::Down, left, px(0), height));
+        let is_last = gravity == *GRAVITY_RANGE.end();
+        let height = if is_numbered { LONG_LINE } else { SHORT_LINE };
+        let line = Node {
+            position_type: PositionType::Absolute,
+            left: if is_last { auto() } else { left },
+            // The last line counts from the end, to line up with the outline.
+            right: if is_last { px(0) } else { auto() },
+            top: px(RULER_TOP),
+            height: px(height),
+            ..default()
+        };
+        scale.spawn((Ruled::Down, line, BackgroundColor(LINE)));
         if !is_numbered {
             continue;
         }
@@ -146,7 +145,7 @@ fn bar_node(gravity: u16) -> Node {
     Node {
         position_type: PositionType::Absolute,
         left: px(0),
-        bottom: px(0),
+        top: px(0),
         width: percent(share(gravity) * 100.0),
         height: px(BAR_HEIGHT),
         ..default()

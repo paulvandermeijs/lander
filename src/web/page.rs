@@ -131,6 +131,7 @@ fn report(
         AppState::Playing if time.is_paused() => "paused",
         AppState::Playing => "playing",
         AppState::Title => "title",
+        AppState::Options => "options",
         AppState::GameOver => "over",
     };
     if *last != current {

@@ -12,8 +12,8 @@ use bevy::{
 };
 
 use crate::{
-    GRAVITY,
     scene::{FlightCamera, textures},
+    settings::Settings,
     terrain::Terrain,
 };
 
@@ -95,12 +95,18 @@ fn spawn_clouds(
     }
 }
 
-fn advance(time: Res<Time>, terrain: Res<Terrain>, mut clouds: Query<&mut Particles>) {
+fn advance(
+    time: Res<Time>,
+    terrain: Res<Terrain>,
+    settings: Res<Settings>,
+    mut clouds: Query<&mut Particles>,
+) {
     let delta = time.delta_secs();
+    let gravity = settings.gravity();
     for mut particles in &mut clouds {
         particles.0.retain_mut(|particle| {
             particle.age += delta;
-            particle.velocity.y -= GRAVITY * delta;
+            particle.velocity.y -= gravity * delta;
             particle.position += particle.velocity * delta;
             particle.size += particle.growth * delta;
 

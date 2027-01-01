@@ -31,6 +31,8 @@ const TRANSFER_SECONDS: f32 = 5.0;
 pub enum AppState {
     #[default]
     Title,
+    /// The page with the settings, which belongs to the title screen.
+    Options,
     Playing,
     GameOver,
 }
@@ -85,6 +87,14 @@ pub fn plugin(app: &mut App) {
         .add_message::<SectorStarted>()
         .add_systems(Startup, prepare_first_sector)
         .add_systems(OnEnter(AppState::Playing), start_game)
+        // A game that the player ends leaves no lander in flight behind.
+        .add_systems(
+            OnTransition {
+                exited: AppState::Playing,
+                entered: AppState::Title,
+            },
+            start_game,
+        )
         .add_systems(
             Update,
             (award_events, recover_lander, transfer_to_next_sector)

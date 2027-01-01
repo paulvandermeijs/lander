@@ -3,6 +3,8 @@
 //! Title, pause and end of the game. The title is a sheet with the drawing of
 //! the lander; the others are tables on top of the view.
 
+mod command;
+mod options;
 mod title;
 
 use bevy::prelude::*;
@@ -12,6 +14,8 @@ use super::{
     sheet::{cells, cross, table},
 };
 use crate::mission::{AppState, Mission};
+
+use command::Command;
 
 const CONTROLS: [(&str, &str); 5] = [
     ("UP / W / SPACE", "Main engine"),
@@ -24,46 +28,15 @@ const CONTROLS: [(&str, &str); 5] = [
 #[derive(Component)]
 struct PauseScreen;
 
-/// Shows the menus and handles the keys that move between them.
+/// Shows the menus and moves between them.
 pub fn plugin(app: &mut App) {
-    app.add_plugins(title::plugin)
-        .add_systems(OnEnter(AppState::GameOver), spawn_game_over)
-        .add_systems(
-            Update,
-            (
-                start.run_if(not(in_state(AppState::Playing))),
-                toggle_pause.run_if(in_state(AppState::Playing)),
-            ),
-        );
+    app.add_plugins((command::plugin, title::plugin, options::plugin))
+        .add_systems(OnEnter(AppState::GameOver), spawn_game_over);
 }
 
 // Helper functions
 
-fn start(keys: Res<ButtonInput<KeyCode>>, mut next_state: ResMut<NextState<AppState>>) {
-    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
-        next_state.set(AppState::Playing);
-    }
-}
-
-fn toggle_pause(
-    mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
-    mut time: ResMut<Time<Virtual>>,
-    screens: Query<Entity, With<PauseScreen>>,
-    layout: Res<Layout>,
-) {
-    if !keys.any_just_pressed([KeyCode::Escape, KeyCode::KeyP]) {
-        return;
-    }
-    if time.is_paused() {
-        time.unpause();
-        for screen in &screens {
-            commands.entity(screen).despawn();
-        }
-        return;
-    }
-
-    time.pause();
+fn spawn_pause_screen(commands: &mut Commands, layout: Layout) {
     commands
         .spawn((
             PauseScreen,
@@ -76,19 +49,21 @@ fn toggle_pause(
             panel(parent, 420.0).with_children(|panel| {
                 heading(panel, "PAUSED", 34.0);
                 if layout.touch {
-                    line(panel, "TAP TO CONTINUE", 18.0, LINE);
+                    button(panel, Command::Continue, "CONTINUE", 18.0);
+                    button(panel, Command::Home, "END THE GAME", 18.0);
                 } else {
-                    controls(panel);
+                    key_table(panel, &CONTROLS);
+                    button(panel, Command::Home, "PRESS Q TO END THE GAME", 18.0);
                 }
             });
         });
 }
 
 fn spawn_game_over(mut commands: Commands, mission: Res<Mission>, layout: Res<Layout>) {
-    let hint = if layout.touch {
-        "TAP TO FLY AGAIN"
+    let (again, home) = if layout.touch {
+        ("FLY AGAIN", "START PAGE")
     } else {
-        "PRESS ENTER TO FLY AGAIN"
+        ("PRESS ENTER TO FLY AGAIN", "PRESS Q FOR THE START PAGE")
     };
     let score = mission.score;
     let best = mission.best;
@@ -106,7 +81,8 @@ fn spawn_game_over(mut commands: Commands, mission: Res<Mission>, layout: Res<La
                 heading(panel, "MISSION OVER", 34.0);
                 pair(panel, "SCORE", &format!("{score:05}"), 26.0);
                 pair(panel, "BEST", &format!("{best:05}"), 26.0);
-                line(panel, hint, 18.0, LINE);
+                button(panel, Command::Start, again, 18.0);
+                button(panel, Command::Home, home, 18.0);
             });
         });
 }
@@ -151,10 +127,11 @@ fn heading(panel: &mut ChildSpawnerCommands, text: &str, size: f32) {
         .with_child(label(text, size, LINE));
 }
 
-fn line(panel: &mut ChildSpawnerCommands, text: &str, size: f32, color: Color) {
+/// A row that does something when it is clicked or touched.
+fn button(panel: &mut ChildSpawnerCommands, command: Command, text: &str, size: f32) {
     panel
-        .spawn((cell(), BackgroundColor(INK)))
-        .with_child(label(text, size, color));
+        .spawn((command, cell(), BackgroundColor(INK)))
+        .with_child(label(text, size, LINE));
 }
 
 /// A row with a name and its value.
@@ -171,12 +148,13 @@ fn pair(panel: &mut ChildSpawnerCommands, name: &str, value: &str, size: f32) {
         });
 }
 
-fn controls(panel: &mut ChildSpawnerCommands) {
-    for (keys, action) in CONTROLS {
+/// Rows with keys and what they do.
+fn key_table(panel: &mut ChildSpawnerCommands, rows: &[(&str, &str)]) {
+    for (keys, action) in rows {
         panel
             .spawn(cells(FlexDirection::Row, Node::default()))
             .with_children(|row| {
-                let texts = [(keys, px(190), 0.0), (action, px(0), 1.0)];
+                let texts = [(*keys, px(190), 0.0), (*action, px(0), 1.0)];
                 for (text, width, grow) in texts {
                     let node = Node {
                         width,

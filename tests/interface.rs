@@ -3,12 +3,14 @@
 use std::time::Duration;
 
 use bevy::{
+    input::{ButtonState, mouse::MouseButtonInput},
     prelude::*,
     render::{
         RenderPlugin,
         settings::{RenderCreation, WgpuSettings},
     },
     time::TimeUpdateStrategy,
+    window::{PrimaryWindow, WindowEvent},
     winit::WinitPlugin,
 };
 use lander::{
@@ -16,6 +18,7 @@ use lander::{
     controls::Controls,
     mission::{AppState, MissionEvent},
     scene::camera,
+    settings::Settings,
     ui::{self, Layout},
 };
 
@@ -188,4 +191,103 @@ fn every_screen_works_in_every_shape() {
         assert!(shows(&mut app, "MISSION OVER"));
         assert!(!shows(&mut app, "LANDERS"));
     }
+}
+
+/// Clicks in the middle of the button with this text.
+fn click(app: &mut App, wanted: &str) {
+    let mut query = app.world_mut().query::<(&Text, &UiGlobalTransform)>();
+    let spot = query
+        .iter(app.world())
+        .find(|(text, _)| text.0 == wanted)
+        .map(|(_, place)| place.translation)
+        .expect("a button with this text");
+    let window = app
+        .world_mut()
+        .query_filtered::<Entity, With<PrimaryWindow>>()
+        .single(app.world())
+        .expect("a window");
+    let moved = CursorMoved {
+        window,
+        position: spot,
+        delta: None,
+    };
+    app.world_mut()
+        .write_message(WindowEvent::CursorMoved(moved));
+    step(app, 1);
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        let input = MouseButtonInput {
+            button: MouseButton::Left,
+            state,
+            window,
+        };
+        app.world_mut()
+            .write_message(WindowEvent::MouseButtonInput(input));
+        step(app, 1);
+    }
+    step(app, 3);
+}
+
+fn settings(app: &App) -> Settings {
+    *app.world().resource::<Settings>()
+}
+
+#[test]
+fn options_are_changed_and_reset_with_the_keyboard() {
+    let mut app = start(1440, 810, false);
+
+    press(&mut app, KeyCode::KeyO);
+    assert!(shows(&mut app, "ROTATION MOMENTUM"));
+    press(&mut app, KeyCode::ArrowRight);
+    press(&mut app, KeyCode::ArrowDown);
+    press(&mut app, KeyCode::ArrowLeft);
+    let changed = settings(&app);
+    press(&mut app, KeyCode::ArrowDown);
+    press(&mut app, KeyCode::Enter);
+    let reset = settings(&app);
+    press(&mut app, KeyCode::Escape);
+
+    assert!(changed.momentum);
+    assert_eq!(changed.gravity_percent, 75);
+    assert_eq!(reset, Settings::default());
+    assert!(shows(&mut app, "LANDER"));
+}
+
+#[test]
+fn options_are_changed_and_reset_by_clicking() {
+    for (width, height, compact) in [(1440, 810, false), (390, 844, true), (844, 390, true)] {
+        let mut app = start(width, height, compact);
+        let options = if compact {
+            "OPTIONS"
+        } else {
+            "PRESS O FOR OPTIONS"
+        };
+
+        click(&mut app, options);
+        click(&mut app, "ON");
+        click(&mut app, "150%");
+        let changed = settings(&app);
+        click(&mut app, "RESET TO DEFAULTS");
+        let reset = settings(&app);
+        click(&mut app, "BACK");
+
+        assert!(changed.momentum);
+        assert_eq!(changed.gravity_percent, 150);
+        assert_eq!(reset, Settings::default());
+        assert!(shows(&mut app, "LANDER"));
+    }
+}
+
+#[test]
+fn a_paused_game_can_be_ended_to_change_the_options() {
+    let mut app = start(1440, 810, false);
+    press(&mut app, KeyCode::Enter);
+
+    press(&mut app, KeyCode::KeyQ);
+    let ignored = shows(&mut app, "SCORE");
+    press(&mut app, KeyCode::KeyP);
+    press(&mut app, KeyCode::KeyQ);
+
+    assert!(ignored);
+    assert!(shows(&mut app, "PRESS O FOR OPTIONS"));
+    assert!(!app.world().resource::<Time<Virtual>>().is_paused());
 }

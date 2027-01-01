@@ -4,7 +4,7 @@
 //! cargo run --release --example capture -- <scene> <output folder> [width] [look]
 //! ```
 //!
-//! Scenes: `title`, `base`, `flight`, `burn`, `landing`, `cargo`, `crash`, `over`, `paused`,
+//! Scenes: `title`, `options`, `base`, `flight`, `burn`, `landing`, `cargo`, `crash`, `over`, `paused`,
 //! `outpost` and `overview` for the base, `pickup` for a cargo site and `crates` for delivered cargo up close,
 //! optionally followed by a sector number, as in `flight:2`.
 //!
@@ -34,6 +34,7 @@ use lander::{
     lander::{Lander, STANDING_HEIGHT, SpawnLander},
     mission::{AppState, Mission, MissionEvent, SectorStarted},
     scene::{FlightCamera, camera::FixedView},
+    settings::Settings,
     terrain::Terrain,
     ui::{Layout, Minimized},
 };
@@ -243,9 +244,12 @@ fn direct(
 ) {
     script.frame += 1;
     let frame = script.frame;
-    let playing = script.scene != "title";
+    let playing = !matches!(script.scene.as_str(), "title" | "options");
     if frame == 3 && playing {
         next_state.set(AppState::Playing);
+    }
+    if frame == 3 && script.scene == "options" {
+        next_state.set(AppState::Options);
     }
     if frame == 6 && script.sector > 1 {
         mission.sector = script.sector;
@@ -325,6 +329,7 @@ fn fly(
     script: Res<Script>,
     terrain: Option<Res<Terrain>>,
     landers: Query<(&Lander, &Transform, &Velocity)>,
+    settings: Res<Settings>,
     mut controls: ResMut<Controls>,
 ) {
     let (Some(terrain), Ok((lander, transform, velocity))) = (terrain, landers.single()) else {
@@ -341,6 +346,13 @@ fn fly(
         )
     {
         let target = terrain.sites[1].x;
-        *controls = autopilot::fly(&terrain, lander, transform, velocity.linear, target);
+        *controls = autopilot::fly(
+            &terrain,
+            lander,
+            transform,
+            velocity.linear,
+            target,
+            settings.gravity(),
+        );
     }
 }

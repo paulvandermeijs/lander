@@ -7,9 +7,9 @@ use bevy_rapier3d::prelude::*;
 
 use super::{Lander, Phase, tilt};
 use crate::{
-    GRAVITY,
     controls::Controls,
     mission::{AppState, MissionEvent},
+    settings::Settings,
     terrain::Terrain,
 };
 
@@ -31,6 +31,10 @@ const MAX_TURN_RATE: f32 = 1.1;
 /// Strongest angular acceleration of the attitude thrusters.
 const MAX_TURN_ACCELERATION: f32 = 2.6;
 
+/// Angular acceleration when the lander keeps its momentum. It is weaker, so a
+/// tap is a small correction that is easy to take back.
+const MOMENTUM_ACCELERATION: f32 = 1.2;
+
 /// Moment of inertia divided by mass, in square metres.
 const GYRATION: f32 = 3.4;
 
@@ -42,6 +46,7 @@ const LOW_FUEL: f32 = 0.2;
 
 pub(super) fn steer(
     controls: Res<Controls>,
+    settings: Res<Settings>,
     terrain: Res<Terrain>,
     mut landers: Query<(&mut Lander, &Transform, &Velocity, &mut ExternalForce)>,
 ) {
@@ -56,14 +61,20 @@ pub(super) fn steer(
         };
 
         // With the feet on the ground the thrusters only fire on command,
-        // otherwise they would fight the legs settling on a slope.
-        let steering = commanded || !lander.touches_ground();
+        // otherwise they would fight the legs settling on a slope. With
+        // momentum nothing stops the lander from turning in flight either.
+        let steering = commanded || !(settings.momentum || lander.touches_ground());
+        let strongest = if settings.momentum && !controls.level {
+            MOMENTUM_ACCELERATION
+        } else {
+            MAX_TURN_ACCELERATION
+        };
         let acceleration = if steering {
-            ((target - spin) * 7.0).clamp(-MAX_TURN_ACCELERATION, MAX_TURN_ACCELERATION)
+            ((target - spin) * 7.0).clamp(-strongest, strongest)
         } else {
             0.0
         };
-        lander.turning = acceleration / MAX_TURN_ACCELERATION;
+        lander.turning = acceleration / strongest;
 
         let mass = mass(lander.fuel, lander.payload);
         let thrust = transform.rotation * Vec3::Y * MAX_THRUST * lander.throttle;
@@ -121,9 +132,9 @@ pub(super) fn mass_properties(fuel: f32, payload: f32) -> AdditionalMassProperti
 }
 
 impl Lander {
-    /// Upward acceleration at full thrust, relative to lunar gravity.
-    pub fn thrust_to_weight(&self) -> f32 {
-        MAX_THRUST / (mass(self.fuel, self.payload) * GRAVITY)
+    /// Acceleration at full thrust in m/s², without gravity.
+    pub fn full_lift(&self) -> f32 {
+        MAX_THRUST / mass(self.fuel, self.payload)
     }
 
     /// Whether the lander is standing still.
@@ -159,13 +170,29 @@ fn boundary_acceleration(terrain: &Terrain, position: Vec3, velocity: Vec3) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::GRAVITY_LEVELS;
 
     #[test]
     fn full_lander_with_two_heavy_crates_can_still_climb() {
         let mut lander = Lander::new();
         lander.payload = 2_000.0;
 
-        assert!(lander.thrust_to_weight() > 1.5);
+        assert!(lander.full_lift() > Settings::default().gravity() * 1.5);
+    }
+
+    #[test]
+    fn full_lander_with_two_heavy_crates_can_still_climb_in_the_strongest_gravity() {
+        let mut lander = Lander::new();
+        lander.payload = 2_000.0;
+        let strongest = GRAVITY_LEVELS.into_iter().map(|gravity_percent| {
+            let settings = Settings {
+                gravity_percent,
+                ..default()
+            };
+            settings.gravity()
+        });
+
+        assert!(strongest.fold(0.0, f32::max) * 1.2 < lander.full_lift());
     }
 
     #[test]

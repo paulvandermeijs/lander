@@ -27,7 +27,7 @@ const CRATE_DEPTH: f32 = 6.2;
 pub const RACK_HEIGHT: f32 = 0.32;
 
 /// Distance from the middle of the base to the first crate on the rack.
-pub const RACK_START: f32 = 11.5;
+pub const RACK_START: f32 = 12.6;
 
 /// Room for each crate on the rack.
 pub const RACK_SPACING: f32 = 1.9;
@@ -142,7 +142,7 @@ fn spawn_cargo(
         let shelf = site as f32 - 1.0;
         let rack = Vec3::new(
             base.x + RACK_START + shelf * RACK_SPACING,
-            base.y + RACK_HEIGHT,
+            base.soil() + RACK_HEIGHT,
             RACK_DEPTH,
         );
         let rack =

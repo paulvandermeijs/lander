@@ -3,37 +3,50 @@
 //! Buildings at the base and the lamps around every landing site.
 
 mod base;
+mod pickup;
+mod slab;
 
 use bevy::prelude::*;
 
-use super::{Finish, Finishes, Kit, kit::BULB, props::Props};
+use slab::Slab;
+
+use super::{Finish, Finishes, Kit, kit::BULB, props::Props, sky};
 use crate::{
-    sites::{SITE_RADIUS, Site, SiteKind},
+    sites::{SITE_RADIUS, SLAB_BACK, SLAB_CORNER, SLAB_FRONT, SLAB_HALF_WIDTH, Site, SiteKind},
     terrain::{SectorEntity, SectorSystems, Terrain},
 };
 
 /// Builds the sites whenever another sector starts.
 pub fn plugin(app: &mut App) {
-    app.add_systems(PreUpdate, build.in_set(SectorSystems::Build));
+    app.add_systems(PreStartup, slab::prepare)
+        .add_systems(PreUpdate, build.in_set(SectorSystems::Build));
 }
 
 // Helper functions
+
+/// How far solar arrays turn towards the sun. They stand with their back to the
+/// mountains, so they never turn away from the viewer.
+fn sunny(sector: u32) -> f32 {
+    let sun = sky::sun_direction(sector);
+    sun.x.atan2(sun.z).clamp(-1.0, 1.0)
+}
 
 fn build(
     mut commands: Commands,
     terrain: Res<Terrain>,
     finishes: Res<Finishes>,
     props: Res<Props>,
+    slab: Res<Slab>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    for site in &terrain.sites {
+    for (index, site) in terrain.sites.iter().enumerate() {
         let mut kit = Kit::default();
         let lamps = landing_lamps(&mut kit, &terrain, site);
-        let mut buildings = Vec::new();
-        if site.kind == SiteKind::Base {
-            base::beacon(&mut kit, &terrain, site);
-            buildings = base::props(&terrain, site);
-        }
+        let objects = match site.kind {
+            SiteKind::Base => base::props(&terrain, site),
+            SiteKind::Cargo => pickup::props(&terrain, site, index),
+        };
+        base::beacons(&mut kit, &objects);
 
         let color = match site.kind {
             SiteKind::Base => Color::srgb(0.45, 1.0, 0.68),
@@ -48,7 +61,10 @@ fn build(
             ))
             .with_children(|parent| {
                 kit.spawn(parent, &mut meshes, &finishes);
-                for (prop, pose) in buildings {
+                if site.kind == SiteKind::Base {
+                    parent.spawn(slab.show(site));
+                }
+                for (prop, pose) in objects {
                     parent.spawn(props.show(prop, pose));
                 }
                 for lamp in lamps {
@@ -73,17 +89,26 @@ fn landing_lamps(kit: &mut Kit, terrain: &Terrain, site: &Site) -> Vec<Vec3> {
         SiteKind::Base => Finish::LampGreen,
         SiteKind::Cargo => Finish::LampAmber,
     };
-    let reach = SITE_RADIUS - 1.0;
+    // On the slab they stand where its corners are cut off.
+    let (reach, front, back, last) = match site.kind {
+        SiteKind::Base => (
+            SLAB_HALF_WIDTH - 0.35,
+            SLAB_FRONT - SLAB_CORNER,
+            SLAB_BACK + SLAB_CORNER,
+            SLAB_BACK + 0.35,
+        ),
+        SiteKind::Cargo => (SITE_RADIUS - 1.0, 3.4, -5.5, -6.5),
+    };
 
     let mut lights = Vec::new();
     for (x, z) in [
-        (-1.0, 3.4),
-        (1.0, 3.4),
-        (-1.0, -5.5),
-        (1.0, -5.5),
-        (0.0, -6.5),
+        (-reach, front),
+        (reach, front),
+        (-reach, back),
+        (reach, back),
+        (0.0, last),
     ] {
-        let x = site.x + x * reach;
+        let x = site.x + x;
         let foot = Vec3::new(x, terrain.height(x, z), z);
         let post = Transform::from_translation(foot);
         kit.lathe(

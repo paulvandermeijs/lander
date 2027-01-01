@@ -33,7 +33,7 @@ pub fn visible_patches(terrain: &Terrain) -> Vec<Patch> {
         1.09,
     );
     let rows = graded_axis(-16.0, 18.0, 2600.0, 110.0, 1.05);
-    build_patches(terrain, &columns, &rows)
+    build_patches(terrain, Terrain::soil, &columns, &rows)
 }
 
 /// Patches for physics, limited to a strip around the flight plane.
@@ -41,10 +41,13 @@ pub fn collision_patches(terrain: &Terrain) -> Vec<Patch> {
     let reach = terrain.half_width + 60.0;
     let columns = even_axis(-reach, reach);
     let rows = even_axis(-COLLISION_DEPTH, COLLISION_DEPTH);
-    build_patches(terrain, &columns, &rows)
+    build_patches(terrain, Terrain::height, &columns, &rows)
 }
 
 // Helper functions
+
+/// Which height of the terrain ends up in the grid.
+type Level = fn(&Terrain, f32, f32) -> f32;
 
 fn even_axis(start: f32, end: f32) -> Vec<f32> {
     let steps = ((end - start) / FINE_STEP).ceil() as usize;
@@ -84,13 +87,13 @@ fn growing_steps(reach: f32, growth: f32) -> Vec<f32> {
     steps
 }
 
-fn build_patches(terrain: &Terrain, columns: &[f32], rows: &[f32]) -> Vec<Patch> {
+fn build_patches(terrain: &Terrain, level: Level, columns: &[f32], rows: &[f32]) -> Vec<Patch> {
     let starts: Vec<usize> = (0..columns.len() - 1).step_by(PATCH_COLUMNS).collect();
     // Browsers offer no threads.
     if cfg!(target_arch = "wasm32") {
         return starts
             .iter()
-            .map(|&start| build_patch_from(terrain, columns, rows, start))
+            .map(|&start| build_patch_from(terrain, level, columns, rows, start))
             .collect();
     }
 
@@ -104,7 +107,7 @@ fn build_patches(terrain: &Terrain, columns: &[f32], rows: &[f32]) -> Vec<Patch>
                 scope.spawn(move || {
                     starts
                         .iter()
-                        .map(|&start| build_patch_from(terrain, columns, rows, start))
+                        .map(|&start| build_patch_from(terrain, level, columns, rows, start))
                         .collect::<Vec<_>>()
                 })
             })
@@ -117,19 +120,25 @@ fn build_patches(terrain: &Terrain, columns: &[f32], rows: &[f32]) -> Vec<Patch>
     })
 }
 
-fn build_patch_from(terrain: &Terrain, columns: &[f32], rows: &[f32], start: usize) -> Patch {
+fn build_patch_from(
+    terrain: &Terrain,
+    level: Level,
+    columns: &[f32],
+    rows: &[f32],
+    start: usize,
+) -> Patch {
     let end = (start + PATCH_COLUMNS + 1).min(columns.len());
-    build_patch(terrain, &columns[start..end], rows)
+    build_patch(terrain, level, &columns[start..end], rows)
 }
 
-fn build_patch(terrain: &Terrain, columns: &[f32], rows: &[f32]) -> Patch {
+fn build_patch(terrain: &Terrain, level: Level, columns: &[f32], rows: &[f32]) -> Patch {
     let mut positions = Vec::with_capacity(columns.len() * rows.len());
     let mut normals = Vec::with_capacity(columns.len() * rows.len());
 
     for (row, &z) in rows.iter().enumerate() {
         let spacing = (z - rows[row.saturating_sub(1)]).max(FINE_STEP);
         for &x in columns {
-            positions.push(Vec3::new(x, terrain.height(x, z), z));
+            positions.push(Vec3::new(x, level(terrain, x, z), z));
             normals.push(terrain.normal(x, z, spacing * 0.7));
         }
     }

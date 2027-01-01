@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
 
 use crate::{
-    mission::{AppState, MissionEvent},
+    mission::{AppState, MissionEvent, MissionRules},
     terrain::Terrain,
 };
 
@@ -165,7 +165,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                spawn,
+                spawn.after(MissionRules),
                 interpolate_pose,
                 heading::turn,
                 suspension::interpolate,

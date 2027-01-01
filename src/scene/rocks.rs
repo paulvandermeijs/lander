@@ -59,11 +59,12 @@ fn scatter(
         } else {
             size
         };
-        let near_site = terrain
-            .sites
-            .iter()
-            .any(|site| (site.x - x).abs() < site.flat_radius() && z.abs() < 24.0);
-        if near_site && size > 0.12 {
+        let near_site = terrain.sites.iter().any(|site| {
+            let around = (site.x - x).abs() < site.flat_radius() && z.abs() < 24.0;
+            around || site.distance_to_yard(x, z) <= 0.0
+        });
+        let on_slab = terrain.sites.iter().any(|site| site.has_slab_at(x, z));
+        if on_slab || (near_site && size > 0.12) {
             continue;
         }
 

@@ -21,6 +21,9 @@ const CRATER_LAYERS: [(f32, f32); 5] = [
 /// Craters may leave their cell by this many radii before they are cut off.
 const CRATER_REACH: f32 = 2.2;
 
+/// Width of the slope between the yard of the base and the land around it.
+const YARD_SLOPE: f32 = 13.0;
+
 /// The landscape of one sector.
 #[derive(Resource, Clone)]
 pub struct Terrain {
@@ -55,23 +58,33 @@ impl Terrain {
         terrain
     }
 
-    /// Ground height at a point.
+    /// Height of what the lander stands on at a point: the soil or the slab.
     pub fn height(&self, x: f32, z: f32) -> f32 {
+        self.sites
+            .iter()
+            .find(|site| site.has_slab_at(x, z))
+            .map_or_else(|| self.soil(x, z), |site| site.y)
+    }
+
+    /// Height of the soil at a point.
+    pub fn soil(&self, x: f32, z: f32) -> f32 {
         let natural = self.natural_height(x, z);
 
         self.sites.iter().fold(natural, |height, site| {
             let radius = site.flat_radius();
             let distance = Vec2::new(x - site.x, z * 0.8).length();
-            let levelled = 1.0 - smoothstep(radius, radius * 1.9, distance);
+            let around = smoothstep(radius, radius * 1.9, distance);
+            let yard = smoothstep(0.0, YARD_SLOPE, site.distance_to_yard(x, z));
+            let levelled = 1.0 - around.min(yard);
             let ripple = 0.06 * sample(&self.detail, x / 2.5, z / 2.5);
-            height.lerp(site.y + ripple, levelled)
+            height.lerp(site.soil() + ripple, levelled)
         })
     }
 
-    /// Ground normal at a point, measured over `step` metres.
+    /// Normal of the soil at a point, measured over `step` metres.
     pub fn normal(&self, x: f32, z: f32, step: f32) -> Vec3 {
-        let dx = self.height(x + step, z) - self.height(x - step, z);
-        let dz = self.height(x, z + step) - self.height(x, z - step);
+        let dx = self.soil(x + step, z) - self.soil(x - step, z);
+        let dz = self.soil(x, z + step) - self.soil(x, z - step);
         Vec3::new(-dx, 2.0 * step, -dz).normalize()
     }
 
@@ -199,6 +212,20 @@ mod tests {
                 let left = terrain.height(site.x - 4.0, 0.0);
                 let right = terrain.height(site.x + 4.0, 0.0);
                 assert!((left - right).abs() < 0.3, "sector {sector} at {}", site.x);
+            }
+        }
+    }
+
+    #[test]
+    fn slab_is_flat_and_covers_the_soil() {
+        for sector in 1..8 {
+            let terrain = Terrain::new(sector);
+            let base = terrain.sites[0];
+
+            for (x, z) in [(0.0, 0.0), (-10.0, -4.0), (9.5, 5.0), (3.0, -8.9)] {
+                let x = base.x + x;
+                assert!((terrain.height(x, z) - base.y).abs() < f32::EPSILON);
+                assert!(terrain.soil(x, z) < base.y - 0.05);
             }
         }
     }

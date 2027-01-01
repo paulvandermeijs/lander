@@ -2,6 +2,7 @@
 //!
 //! Places where the lander can touch down: the base and the cargo sites.
 
+use bevy::math::Vec2;
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
 
 /// Distance from the centre within which a touchdown counts for a site.
@@ -9,6 +10,22 @@ pub const SITE_RADIUS: f32 = 9.0;
 
 /// Smallest distance between two sites.
 pub const MIN_SPACING: f32 = 58.0;
+
+/// Half the width of the concrete slab at the base.
+pub const SLAB_HALF_WIDTH: f32 = 10.5;
+
+/// Edges of the slab behind and in front of the flight plane.
+pub const SLAB_BACK: f32 = -9.0;
+pub const SLAB_FRONT: f32 = 7.0;
+
+/// How much is cut off at the corners of the slab.
+pub const SLAB_CORNER: f32 = 2.8;
+
+/// Height of the slab above the soil around it.
+pub const SLAB_RISE: f32 = 0.18;
+
+/// Front and back of the levelled yard for the buildings of the base.
+const YARD: (f32, f32) = (-12.0, -42.0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SiteKind {
@@ -21,8 +38,10 @@ pub enum SiteKind {
 pub struct Site {
     pub kind: SiteKind,
     pub x: f32,
-    /// Ground level, filled in by the terrain.
+    /// Level of the landing area, filled in by the terrain.
     pub y: f32,
+    /// Half the width of the yard behind the landing area, zero without one.
+    pub yard: f32,
 }
 
 impl Site {
@@ -31,7 +50,37 @@ impl Site {
         (x - self.x).abs() <= SITE_RADIUS
     }
 
-    /// Radius of the levelled ground, wider at the base for its buildings.
+    /// Level of the soil, which is below the slab at the base.
+    pub fn soil(&self) -> f32 {
+        match self.kind {
+            SiteKind::Base => self.y - SLAB_RISE,
+            SiteKind::Cargo => self.y,
+        }
+    }
+
+    /// Whether a point lies on the slab, which only the base has.
+    pub fn has_slab_at(&self, x: f32, z: f32) -> bool {
+        let aside = SLAB_HALF_WIDTH - (x - self.x).abs();
+        let inside = (z - SLAB_BACK).min(SLAB_FRONT - z);
+        self.kind == SiteKind::Base
+            && aside >= 0.0
+            && inside >= 0.0
+            && aside + inside >= SLAB_CORNER
+    }
+
+    /// Distance from a point to the yard, zero inside. Counts more on the
+    /// side of the flight plane, where the land keeps its shape.
+    pub fn distance_to_yard(&self, x: f32, z: f32) -> f32 {
+        if self.yard <= 0.0 {
+            return f32::INFINITY;
+        }
+        let aside = ((x - self.x).abs() - self.yard).max(0.0);
+        let (front, back) = YARD;
+        let across = ((z - front) * 1.2).max(back - z).max(0.0);
+        Vec2::new(aside, across).length()
+    }
+
+    /// Radius of the levelled ground around the landing area.
     pub fn flat_radius(&self) -> f32 {
         match self.kind {
             SiteKind::Base => 22.0,
@@ -48,6 +97,15 @@ pub fn half_width(sector: u32) -> f32 {
 /// Number of cargo sites in a sector.
 pub fn cargo_count(sector: u32) -> usize {
     (2 + sector as usize).min(7)
+}
+
+/// Half the width of the yard of the base, which grows along with the base.
+pub fn yard_half_width(sector: u32) -> f32 {
+    match sector {
+        0 | 1 => 27.0,
+        2 | 3 => 36.0,
+        _ => 43.0,
+    }
 }
 
 /// Lays out a sector. The base always comes first and lies near the middle.
@@ -77,7 +135,16 @@ pub fn layout(sector: u32) -> Vec<Site> {
             } else {
                 SiteKind::Cargo
             };
-            Site { kind, x, y: 0.0 }
+            let yard = match kind {
+                SiteKind::Base => yard_half_width(sector),
+                SiteKind::Cargo => 0.0,
+            };
+            Site {
+                kind,
+                x,
+                y: 0.0,
+                yard,
+            }
         })
         .collect()
 }

@@ -48,9 +48,11 @@ pub struct FlightCamera {
     placed: bool,
 }
 
-/// Holds the camera still, for pictures.
+/// Holds the camera still, for pictures of a site.
 #[derive(Resource)]
 pub struct FixedView {
+    /// Index of the site that `eye` and `target` are relative to.
+    pub site: usize,
     pub eye: Vec3,
     pub target: Vec3,
 }
@@ -191,7 +193,8 @@ fn follow(
             Transform::from_translation(eye + jolt).looking_at(camera.focus + jolt * 0.4, Vec3::Y);
 
         if let Some(view) = &fixed {
-            let origin = Vec3::new(terrain.sites[0].x, terrain.sites[0].y, 0.0);
+            let site = terrain.sites[view.site];
+            let origin = Vec3::new(site.x, site.y, 0.0);
             *transform = Transform::from_translation(origin + view.eye)
                 .looking_at(origin + view.target, Vec3::Y);
         }

@@ -145,9 +145,11 @@ fn ground_contact_is_reported_in_the_frame_the_legs_touch() {
         query.single(app.world()).is_ok_and(Lander::touches_ground)
     });
 
+    // Once for each side, and on the flat slab both can land at once.
     let log = &app.world().resource::<Log>().0;
+    let contact = |event: &MissionEvent| matches!(*event, MissionEvent::GroundContact { speed } if speed > 0.0);
     assert!(
-        matches!(log[..], [MissionEvent::GroundContact { speed }] if speed > 0.0),
+        (1..=2).contains(&log.len()) && log.iter().all(contact),
         "events {log:?}"
     );
 }

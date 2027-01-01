@@ -5,7 +5,7 @@
 //! ```
 //!
 //! Scenes: `title`, `base`, `flight`, `burn`, `landing`, `cargo`, `crash`, `over`, `paused`,
-//! `outpost` for all of the base and `crates` for delivered cargo up close,
+//! `outpost` and `overview` for the base, `pickup` for a cargo site and `crates` for delivered cargo up close,
 //! optionally followed by a sector number, as in `flight:2`.
 //!
 //! The scenes `legs-soft`, `legs-hard` and `legs-lean` film a landing up close:
@@ -128,12 +128,13 @@ fn fixed_view(scene: &str) -> Option<FixedView> {
     let (eye, target) = match scene {
         _ if scene.starts_with("legs") => (Vec3::new(3.6, 2.6, 17.5), Vec3::new(0.0, 3.6, 0.0)),
         "outpost" => (Vec3::new(-3.0, 7.5, 37.0), Vec3::new(3.6, 3.4, -10.0)),
-        "crates" => (Vec3::new(12.2, 2.3, -0.6), Vec3::new(13.9, 0.85, -7.0)),
-        "tunnel" => (Vec3::new(9.0, 7.0, -4.0), Vec3::new(14.5, 3.4, -19.0)),
-        "dish" => (Vec3::new(2.0, 8.5, -8.0), Vec3::new(5.0, 7.7, -21.0)),
+        "overview" => (Vec3::new(0.0, 15.0, 46.0), Vec3::new(0.0, 2.5, -16.0)),
+        "pickup" => (Vec3::new(-2.0, 5.5, 24.0), Vec3::new(0.0, 3.2, -6.0)),
+        "crates" => (Vec3::new(13.3, 2.2, -0.6), Vec3::new(15.0, 0.75, -7.0)),
         _ => return None,
     };
-    Some(FixedView { eye, target })
+    let site = usize::from(scene == "pickup");
+    Some(FixedView { site, eye, target })
 }
 
 fn hide_instruments(
@@ -158,7 +159,7 @@ fn pause(script: Res<Script>, mut keys: ResMut<ButtonInput<KeyCode>>) {
 /// Puts two crates on the forks and the others on the rack.
 fn stage_cargo(script: Res<Script>, mut cargo: Query<&mut Cargo>) {
     let aboard = match script.scene.as_str() {
-        "outpost" => 2,
+        "outpost" | "overview" => 2,
         "crates" => 0,
         _ => return,
     };
@@ -251,6 +252,10 @@ fn direct(
         commands.insert_resource(Terrain::new(script.sector));
         started.write(SectorStarted);
         spawn.write(SpawnLander);
+        // The old lander mustn't crash into the new ground.
+        for (mut transform, _) in &mut landers {
+            transform.translation.y += 1000.0;
+        }
     }
 
     // Start closer to the action than the base.

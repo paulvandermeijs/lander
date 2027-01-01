@@ -22,6 +22,8 @@ pub enum Prop {
     Tower,
     Container,
     Solar,
+    Tank,
+    Locker,
     Mast,
     Pallet,
     Case,
@@ -30,7 +32,7 @@ pub enum Prop {
 }
 
 impl Prop {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 14] = [
         Self::Habitat,
         Self::Hub,
         Self::Corridor,
@@ -38,6 +40,8 @@ impl Prop {
         Self::Tower,
         Self::Container,
         Self::Solar,
+        Self::Tank,
+        Self::Locker,
         Self::Mast,
         Self::Pallet,
         Self::Case,
@@ -54,6 +58,8 @@ impl Prop {
             Self::Tower => "embedded://lander/scene/props/tower.glb",
             Self::Container => "embedded://lander/scene/props/container.glb",
             Self::Solar => "embedded://lander/scene/props/solar.glb",
+            Self::Tank => "embedded://lander/scene/props/tank.glb",
+            Self::Locker => "embedded://lander/scene/props/locker.glb",
             Self::Mast => "embedded://lander/scene/props/mast.glb",
             Self::Pallet => "embedded://lander/scene/props/pallet.glb",
             Self::Case => "embedded://lander/scene/props/case.glb",
@@ -88,6 +94,8 @@ pub fn plugin(app: &mut App) {
     embedded_asset!(app, "props/tower.glb");
     embedded_asset!(app, "props/container.glb");
     embedded_asset!(app, "props/solar.glb");
+    embedded_asset!(app, "props/tank.glb");
+    embedded_asset!(app, "props/locker.glb");
     embedded_asset!(app, "props/mast.glb");
     embedded_asset!(app, "props/pallet.glb");
     embedded_asset!(app, "props/case.glb");

@@ -72,6 +72,11 @@ pub enum MissionEvent {
 #[derive(Message)]
 pub struct SectorStarted;
 
+/// Systems that move the game along. A new sector needs its lander in the same
+/// frame, or the old one is still there when the ground changes.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct MissionRules;
+
 /// Runs the course of the game from the title screen onwards.
 pub fn plugin(app: &mut App) {
     app.init_state::<AppState>()
@@ -84,6 +89,7 @@ pub fn plugin(app: &mut App) {
             Update,
             (award_events, recover_lander, transfer_to_next_sector)
                 .chain()
+                .in_set(MissionRules)
                 .run_if(in_state(AppState::Playing)),
         );
 }

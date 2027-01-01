@@ -1,16 +1,17 @@
 //! # Options
 //!
-//! The sheet with the settings. Every setting is a row with all its choices,
-//! of which the current one is filled in.
+//! The sheet with the settings. Every setting is a row with its choices, of
+//! which the current one is filled in, or with a slider.
 
 mod rows;
+mod slider;
 
 use bevy::{picking::hover::Hovered, prelude::*};
 
 use super::{Command, key_table, title::paper};
 use crate::{
     mission::AppState,
-    settings::{GRAVITY_LEVELS, Settings},
+    settings::Settings,
     ui::{INK, LINE, Layout, label, sheet::table, view::MARGIN},
 };
 
@@ -34,6 +35,13 @@ enum Row {
 
 const ROWS: [Row; 4] = [Row::Momentum, Row::Gravity, Row::Reset, Row::Back];
 
+impl Row {
+    /// The row that is `steps` further down, starting again at the top.
+    fn next(self, steps: usize) -> Self {
+        ROWS[(self as usize + steps) % ROWS.len()]
+    }
+}
+
 /// The row that the keys work on.
 #[derive(Resource)]
 struct Selected(Row);
@@ -43,7 +51,6 @@ struct Selected(Row);
 #[require(Hovered)]
 enum Choice {
     Momentum(bool),
-    Gravity(u16),
     Reset,
 }
 
@@ -51,7 +58,6 @@ impl Choice {
     fn apply(self, settings: &mut Settings) {
         match self {
             Self::Momentum(momentum) => settings.momentum = momentum,
-            Self::Gravity(percent) => settings.gravity_percent = percent,
             Self::Reset => *settings = Settings::default(),
         }
     }
@@ -60,19 +66,23 @@ impl Choice {
     fn is_current(self, settings: Settings) -> bool {
         match self {
             Self::Momentum(momentum) => settings.momentum == momentum,
-            Self::Gravity(percent) => settings.gravity_percent == percent,
             Self::Reset => false,
         }
     }
 }
 
+/// The part of a choice that is filled in, with an edge of paper around it.
+#[derive(Component)]
+struct Surface;
+
 /// Shows the options sheet.
 pub fn plugin(app: &mut App) {
-    app.insert_resource(Selected(Row::Momentum))
+    app.add_plugins(slider::plugin)
+        .insert_resource(Selected(Row::Momentum))
         .add_systems(OnEnter(AppState::Options), spawn)
         .add_systems(
             Update,
-            (read_keys, show_choices, show_selected)
+            (read_keys, show_choices, slider::show, show_selected)
                 .chain()
                 .run_if(in_state(AppState::Options)),
         )
@@ -154,27 +164,17 @@ fn read_keys(
         return;
     }
     if pressed(&[KeyCode::ArrowUp, KeyCode::KeyW]) {
-        selected.0 = neighbour(&ROWS, selected.0, false);
+        selected.0 = selected.0.next(ROWS.len() - 1);
     }
     if pressed(&[KeyCode::ArrowDown, KeyCode::KeyS]) {
-        selected.0 = neighbour(&ROWS, selected.0, true);
+        selected.0 = selected.0.next(1);
     }
-    let choice = match selected.0 {
-        Row::Momentum if enter || left || right => Choice::Momentum(!settings.momentum),
-        Row::Gravity if enter || left || right => {
-            Choice::Gravity(neighbour(&GRAVITY_LEVELS, settings.gravity_percent, !left))
-        }
-        Row::Reset if enter => Choice::Reset,
-        _ => return,
-    };
-    choice.apply(&mut settings);
-}
-
-/// The next or the previous one in a list that goes round.
-fn neighbour<T: Copy + PartialEq>(list: &[T], current: T, forward: bool) -> T {
-    let place = list.iter().position(|item| *item == current).unwrap_or(0);
-    let step = if forward { 1 } else { list.len() - 1 };
-    list[(place + step) % list.len()]
+    match selected.0 {
+        Row::Momentum if enter || left || right => settings.momentum = !settings.momentum,
+        Row::Gravity if left || right => settings.step_gravity(right),
+        Row::Reset if enter => Choice::Reset.apply(&mut settings),
+        _ => {}
+    }
 }
 
 fn read_click(click: On<PointerClick>, buttons: Query<&Choice>, mut settings: ResMut<Settings>) {
@@ -186,10 +186,14 @@ fn read_click(click: On<PointerClick>, buttons: Query<&Choice>, mut settings: Re
 /// Fills in the current choices.
 fn show_choices(
     settings: Res<Settings>,
-    mut buttons: Query<(&Hovered, &Choice, &mut BackgroundColor, &Children)>,
+    buttons: Query<(&Hovered, &Choice)>,
+    mut surfaces: Query<(&ChildOf, &mut BackgroundColor, &Children), With<Surface>>,
     mut texts: Query<&mut TextColor>,
 ) {
-    for (hovered, choice, mut background, children) in &mut buttons {
+    for (button, mut background, children) in &mut surfaces {
+        let Ok((hovered, choice)) = buttons.get(button.parent()) else {
+            continue;
+        };
         let (paper, ink) = if choice.is_current(*settings) {
             (LINE, INK)
         } else if hovered.get() {
@@ -225,13 +229,6 @@ fn show_selected(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn neighbours_go_round_in_both_directions() {
-        assert_eq!(neighbour(&GRAVITY_LEVELS, 100, true), 125);
-        assert_eq!(neighbour(&GRAVITY_LEVELS, 150, true), 50);
-        assert_eq!(neighbour(&GRAVITY_LEVELS, 50, false), 150);
-    }
 
     #[test]
     fn reset_brings_back_every_default() {

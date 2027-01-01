@@ -11,7 +11,7 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use super::sky;
+use super::{sky, soil_table::SoilTables};
 use crate::terrain::{SectorEntity, SectorSystems, Terrain, grid};
 
 /// Standard material with procedural soil detail on top.
@@ -23,6 +23,10 @@ pub struct SoilDetail {
     /// Direction towards the sun, with the strength of the relief in `w`.
     #[uniform(100)]
     sun: Vec4,
+    #[texture(101, sample_type = "float", filterable = false)]
+    heights: Handle<Image>,
+    #[texture(102, sample_type = "float", filterable = false)]
+    pits: Handle<Image>,
 }
 
 impl MaterialExtension for SoilDetail {
@@ -39,17 +43,24 @@ pub fn plugin(app: &mut App) {
 }
 
 /// The soil as lit by the sun of `sector`.
-pub fn soil(sector: u32) -> Regolith {
+pub fn soil(sector: u32, tables: &SoilTables) -> Regolith {
     Regolith {
-        base: StandardMaterial {
-            base_color: Color::linear_rgb(0.122, 0.117, 0.111),
-            perceptual_roughness: 0.97,
-            reflectance: 0.12,
-            ..default()
-        },
+        base: smooth_soil(),
         extension: SoilDetail {
             sun: sky::sun_direction(sector).extend(1.0),
+            heights: tables.heights.clone(),
+            pits: tables.pits.clone(),
         },
+    }
+}
+
+/// The soil without its relief.
+pub fn smooth_soil() -> StandardMaterial {
+    StandardMaterial {
+        base_color: Color::linear_rgb(0.122, 0.117, 0.111),
+        perceptual_roughness: 0.97,
+        reflectance: 0.12,
+        ..default()
     }
 }
 
@@ -65,10 +76,11 @@ pub fn soil_brightness(sector: u32, normal: Vec3) -> f32 {
 fn build(
     mut commands: Commands,
     terrain: Res<Terrain>,
+    tables: Res<SoilTables>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<Regolith>>,
 ) {
-    let material = materials.add(soil(terrain.sector));
+    let material = materials.add(soil(terrain.sector, &tables));
     for patch in grid::visible_patches(&terrain) {
         let indices = patch.triangles.into_iter().flatten().collect();
         let mesh = Mesh::new(

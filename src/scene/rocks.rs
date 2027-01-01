@@ -7,7 +7,10 @@ use bevy::{mesh::VertexAttributeValues, prelude::*};
 use noise::{NoiseFn, Perlin};
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
 
-use super::surface::{Regolith, soil};
+use super::{
+    soil_table::SoilTables,
+    surface::{Regolith, soil},
+};
 use crate::terrain::{SectorEntity, SectorSystems, Terrain};
 
 const VARIANTS: u32 = 7;
@@ -39,6 +42,7 @@ pub fn plugin(app: &mut App) {
 fn scatter(
     mut commands: Commands,
     terrain: Res<Terrain>,
+    tables: Res<SoilTables>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<Regolith>>,
 ) {
@@ -46,7 +50,7 @@ fn scatter(
     let variants: Vec<[Handle<Mesh>; DETAILS.len()]> = (0..VARIANTS)
         .map(|variant| DETAILS.map(|detail| meshes.add(rock_mesh(variant, detail))))
         .collect();
-    let material = materials.add(soil(terrain.sector));
+    let material = materials.add(soil(terrain.sector, &tables));
 
     let reach = terrain.half_width + 50.0;
     let count = (reach * 2.0 * DENSITY) as usize;

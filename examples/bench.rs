@@ -26,7 +26,7 @@ use lander::{
     mission::{AppState, Mission, SectorStarted},
     scene::{
         FlightCamera, LanderModel,
-        surface::{Regolith, soil},
+        surface::{Regolith, smooth_soil},
     },
     terrain::Terrain,
 };
@@ -285,7 +285,7 @@ fn change_ground(world: &mut World, switch: Switch) {
         .collect();
     let plain = world
         .resource_mut::<Assets<StandardMaterial>>()
-        .add(soil(1).base);
+        .add(smooth_soil());
     for entity in ground {
         let mut patch = world.entity_mut(entity);
         if switch == Switch::Relief {

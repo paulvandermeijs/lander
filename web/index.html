@@ -100,11 +100,7 @@ for (const button of document.querySelectorAll('[data-key]')) {
 }
 for (const [id, code] of [['pause', 'Escape'], ['minimize', 'KeyH']])
   byId(id).addEventListener('click', () => { tapKey(code); canvas.focus(); });
-byId('stage').addEventListener('pointerup', () => {
-  canvas.focus();
-  if (state === 'title' || state === 'over') tapKey('Enter');
-  else if (state === 'paused') tapKey('Escape');
-});
+byId('stage').addEventListener('pointerup', () => canvas.focus());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (state === 'playing') tapKey('Escape');

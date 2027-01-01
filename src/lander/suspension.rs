@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
 
 use super::{Lander, PAD_OFFSET, STANDING_HEIGHT};
+use crate::settings::Settings;
 
 /// Place of each foot along the X and Z axes: right, left and back.
 pub const LEGS: [Vec2; 3] = [
@@ -24,7 +25,7 @@ pub const EXTENSION: f32 = 0.25;
 pub const TRAVEL: f32 = 0.65;
 
 /// Force of a spring in newton per metre. Three of them carry the weight of a
-/// fuelled lander when they are compressed by `EXTENSION`.
+/// fuelled lander on the Moon when they are compressed by `EXTENSION`.
 const STIFFNESS: f32 = 14_000.0;
 
 /// Resistance of a damper in newton per metre per second, about half of what
@@ -112,8 +113,10 @@ pub(super) fn feel_ground(
 /// Adds the forces of the legs to those of the engines.
 pub(super) fn push(
     time: Res<Time>,
+    settings: Res<Settings>,
     mut landers: Query<(&Transform, &Velocity, &mut Suspension, &mut ExternalForce), With<Lander>>,
 ) {
+    let gravity = settings.gravity_share();
     for (body, velocity, mut suspension, mut external) in &mut landers {
         let [right, up] = [Vec3::X, Vec3::Y].map(|axis| body.rotation * axis);
         for (leg, place) in LEGS.into_iter().enumerate() {
@@ -125,7 +128,7 @@ pub(super) fn push(
             let compression = suspension.current[leg];
             let arm = body.rotation * (hanging_foot(place) + Vec3::Y * compression);
             let motion = velocity.linear + velocity.angular.cross(arm);
-            let load = spring_force(compression, -motion.dot(up));
+            let load = spring_force(compression, -motion.dot(up), gravity);
 
             let shift = suspension.shift[leg] + motion.dot(right) * time.delta_secs();
             let (grip, shift) = grip_force(shift, motion.dot(right), load);
@@ -158,9 +161,11 @@ fn hanging_foot(place: Vec2) -> Vec3 {
     Vec3::new(place.x, height, place.y)
 }
 
-/// Push of a leg that is being compressed at `speed`. A leg never pulls.
-fn spring_force(compression: f32, speed: f32) -> f32 {
-    (compression * STIFFNESS + speed * DAMPING).max(0.0)
+/// Push of a leg that is being compressed at `speed`. A leg never pulls. It is
+/// built for the `gravity`, relative to that on the Moon, so the lander always
+/// stands at the same height.
+fn spring_force(compression: f32, speed: f32, gravity: f32) -> f32 {
+    (compression * STIFFNESS * gravity + speed * DAMPING * gravity.sqrt()).max(0.0)
 }
 
 /// Sideways force on a foot under `load`, and the shift that is left when the
@@ -178,11 +183,11 @@ mod tests {
 
     #[test]
     fn leg_pushes_harder_while_it_is_being_compressed_and_never_pulls() {
-        let still = spring_force(0.2, 0.0);
+        let still = spring_force(0.2, 0.0, 1.0);
 
-        assert!(spring_force(0.2, 1.0) > still);
-        assert!(spring_force(0.2, -0.1) < still);
-        assert!(spring_force(0.1, -5.0).abs() < f32::EPSILON);
+        assert!(spring_force(0.2, 1.0, 1.0) > still);
+        assert!(spring_force(0.2, -0.1, 1.0) < still);
+        assert!(spring_force(0.1, -5.0, 1.0).abs() < f32::EPSILON);
     }
 
     #[test]

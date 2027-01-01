@@ -13,6 +13,7 @@ pub mod effects;
 pub mod lander;
 pub mod mission;
 pub mod scene;
+pub mod settings;
 pub mod sites;
 pub mod terrain;
 pub mod ui;
@@ -21,7 +22,8 @@ pub mod web;
 use bevy::prelude::*;
 use bevy_rapier3d::prelude::*;
 
-/// Lunar surface gravity in m/s².
+/// Lunar surface gravity in m/s². The player can choose another, see
+/// [`settings::Settings`].
 pub const GRAVITY: f32 = 1.62;
 
 /// Physics steps per second.
@@ -50,6 +52,7 @@ impl Plugin for GameplayPlugin {
             })
             .add_plugins((
                 physics,
+                settings::plugin,
                 mission::plugin,
                 terrain::plugin,
                 lander::plugin,

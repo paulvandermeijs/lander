@@ -15,6 +15,7 @@ use lander::{
     controls::Controls,
     lander::{CrashReason, Lander, STANDING_HEIGHT, SmoothPose, SpawnLander, Suspension},
     mission::{AppState, Mission, MissionEvent, SectorStarted},
+    settings::Settings,
     terrain::Terrain,
 };
 
@@ -73,11 +74,19 @@ fn lander(app: &mut App) -> Option<(f32, Transform, Vec3, Option<usize>)> {
 fn fly_to(app: &mut App, site: usize, seconds: f32, mut done: impl FnMut(&mut App) -> bool) {
     let terrain = app.world().resource::<Terrain>().clone();
     let target = terrain.sites[site].x;
+    let gravity = app.world().resource::<Settings>().gravity();
 
     for _ in 0..(seconds / FRAME) as usize {
         let mut query = app.world_mut().query::<(&Lander, &Transform, &Velocity)>();
         if let Ok((lander, transform, velocity)) = query.single(app.world()) {
-            let controls = autopilot::fly(&terrain, lander, transform, velocity.linear, target);
+            let controls = autopilot::fly(
+                &terrain,
+                lander,
+                transform,
+                velocity.linear,
+                target,
+                gravity,
+            );
             app.insert_resource(controls);
         }
         app.update();
@@ -312,4 +321,58 @@ fn falling_from_height_costs_a_lander_and_brings_a_new_one() {
         app.update();
     }
     assert!(lander(&mut app).is_some());
+}
+
+/// Lets the lander fly high above the base without gravity getting in the way,
+/// turns it for a moment and lets go. Returns its spin after another second.
+fn spin_after_letting_go(momentum: bool) -> f32 {
+    let mut app = new_game();
+    app.world_mut().resource_mut::<Settings>().momentum = momentum;
+    let mut query = app
+        .world_mut()
+        .query_filtered::<(&mut Transform, &Velocity), With<Lander>>();
+    let (mut transform, _) = query.single_mut(app.world_mut()).expect("a lander");
+    transform.translation.y += 60.0;
+
+    app.insert_resource(Controls {
+        turn: 1.0,
+        ..default()
+    });
+    for _ in 0..20 {
+        app.update();
+    }
+    app.insert_resource(Controls::default());
+    for _ in 0..60 {
+        app.update();
+    }
+
+    let (_, velocity) = query.single_mut(app.world_mut()).expect("a lander");
+    velocity.angular.z
+}
+
+#[test]
+fn lander_stops_turning_by_itself_unless_it_keeps_its_momentum() {
+    let stopped = spin_after_letting_go(false);
+    let turning = spin_after_letting_go(true);
+
+    assert!(stopped.abs() < 0.01, "spin {stopped}");
+    assert!(turning > 0.3, "spin {turning}");
+}
+
+#[test]
+fn cargo_can_be_delivered_with_momentum_in_every_gravity() {
+    for gravity_percent in [50, 150] {
+        let mut app = new_game();
+        app.insert_resource(Settings {
+            momentum: true,
+            gravity_percent,
+        });
+
+        fly_to(&mut app, 1, 200.0, |app| {
+            matches!(cargo_state(app, 1), CargoState::Aboard { .. })
+        });
+        fly_to(&mut app, 0, 200.0, |app| {
+            cargo_state(app, 1) == CargoState::Delivered
+        });
+    }
 }

@@ -30,6 +30,12 @@ cargo run --release
 | `Down` or `S`           | Level out                           |
 | `H`                     | Minimize or restore the instruments |
 | `Esc` or `P`            | Pause                               |
+| `O`                     | Options, on the start page          |
+| `Q`                     | Back to the start page, when paused |
+
+The options page has a setting for rotation momentum, which keeps the lander
+turning until you turn it the other way, and one for the gravity. The settings
+last until you close the game.
 
 Build the browser version into `web/dist`. It needs `wasm-bindgen` in the
 version that `Cargo.lock` names:

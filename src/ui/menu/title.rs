@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 
-use super::{controls, line};
+use super::{CONTROLS, Command, button, key_table};
 use crate::{
     mission::AppState,
     ui::{
@@ -85,17 +85,19 @@ fn spawn(mut commands: Commands, layout: Res<Layout>, mut images: ResMut<Assets<
                 .spawn(table(FlexDirection::Column, corner))
                 .with_children(|panel| {
                     if layout.touch {
-                        line(panel, "TAP TO START", 20.0, LINE);
+                        button(panel, Command::Start, "START", 20.0);
+                        button(panel, Command::Options, "OPTIONS", 20.0);
                     } else {
-                        line(panel, "PRESS ENTER TO START", 22.0, LINE);
-                        controls(panel);
+                        button(panel, Command::Start, "PRESS ENTER TO START", 22.0);
+                        button(panel, Command::Options, "PRESS O FOR OPTIONS", 22.0);
+                        key_table(panel, &CONTROLS);
                     }
                 });
         });
 }
 
 /// Faint lines all over the sheet and a border around it.
-fn paper(parent: &mut ChildSpawnerCommands, inset: f32) {
+pub(super) fn paper(parent: &mut ChildSpawnerCommands, inset: f32) {
     const COLUMNS: u16 = 160;
     const ROWS: u16 = 90;
     let edge = Node {

@@ -14,13 +14,15 @@ use crate::{
 /// Clearance above the highest ground on the way.
 const CLEARANCE: f32 = 16.0;
 
-/// Commands that bring the lander closer to standing at `target`.
+/// Commands that bring the lander closer to standing at `target`, under
+/// `gravity` in m/s².
 pub fn fly(
     terrain: &Terrain,
     lander: &Lander,
     pose: &Transform,
     velocity: Vec3,
     target: f32,
+    gravity: f32,
 ) -> Controls {
     let position = pose.translation;
     let distance = target - position.x;
@@ -32,7 +34,7 @@ pub fn fly(
     let lean = if altitude < 2.0 {
         0.0
     } else {
-        (-sideways / crate::GRAVITY).atan().clamp(-0.36, 0.36)
+        (-sideways / gravity).atan().clamp(-0.36, 0.36)
     };
 
     let climb = if above_target && velocity.x.abs() < 0.9 {
@@ -42,8 +44,8 @@ pub fn fly(
         ((cruise - position.y) * 0.35).clamp(-5.0, 6.0)
     };
     let angle = tilt(pose.rotation);
-    let lift = (climb - velocity.y) * 1.2 + crate::GRAVITY;
-    let full_lift = lander.thrust_to_weight() * crate::GRAVITY * angle.cos().max(0.3);
+    let lift = (climb - velocity.y) * 1.2 + gravity;
+    let full_lift = lander.full_lift() * angle.cos().max(0.3);
     let landing = above_target && lander.touches_ground();
     let thrust = if landing {
         0.0

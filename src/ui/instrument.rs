@@ -2,13 +2,15 @@
 //!
 //! Cells of a table that show a value, as text, as a scale or as boxes.
 
+pub mod fuel;
+
 use bevy::prelude::*;
 
 use super::{
     ALARM, FAINT, INK, LINE,
     gauges::{Gauges, Readout},
     label,
-    sheet::{Ruled, border},
+    sheet::border,
 };
 use crate::cargo::CAPACITY;
 
@@ -17,9 +19,6 @@ const LANDER_BOXES: usize = 3;
 
 /// Most landers a player can have.
 const MOST_LANDERS: usize = 5;
-
-/// Parts of the fuel scale.
-const FUEL_PARTS: u8 = 10;
 
 /// Text that shows a value.
 #[derive(Component)]
@@ -32,10 +31,6 @@ pub struct Caption(Readout);
 /// Background of a value.
 #[derive(Component)]
 pub struct Plate(Readout);
-
-/// The part of the fuel scale that is filled.
-#[derive(Component)]
-pub struct FuelBar;
 
 /// One of the boxes of a value that is counted.
 #[derive(Component)]
@@ -52,7 +47,7 @@ pub struct Cell {
     pub grow: f32,
     /// Size of the value.
     pub size: f32,
-    /// Spans more than one row, which leaves room for a value above a scale.
+    /// Spans more than one row, which leaves room for an upright scale.
     pub is_tall: bool,
 }
 
@@ -113,10 +108,12 @@ pub fn spawn(parent: &mut ChildSpawnerCommands, readout: Readout, cell: Cell) {
                 });
             match readout {
                 Readout::Fuel => {
+                    plate.spawn((label("", cell.size, LINE), Value(readout)));
                     if cell.is_tall {
-                        plate.spawn((label("", cell.size, LINE), Value(readout)));
+                        fuel::spawn_upright(plate);
+                    } else {
+                        fuel::spawn_lying(plate, if cell.size > 22.0 { 80.0 } else { 68.0 });
                     }
-                    fuel_scale(plate, cell.is_tall);
                 }
                 Readout::Landers => count_boxes(plate, readout, MOST_LANDERS),
                 Readout::Hold => count_boxes(plate, readout, CAPACITY),
@@ -132,9 +129,8 @@ pub fn show(
     gauges: Res<Gauges>,
     mut values: Query<(&Value, &mut Text, &mut TextColor), Without<Caption>>,
     mut captions: Query<(&Caption, &mut TextColor), Without<Value>>,
-    mut plates: Query<(&Plate, &mut BackgroundColor), (Without<FuelBar>, Without<CountBox>)>,
-    mut bars: Query<(&mut Node, &mut BackgroundColor), (With<FuelBar>, Without<CountBox>)>,
-    mut boxes: Query<(&CountBox, &mut Node, &mut BackgroundColor), Without<FuelBar>>,
+    mut plates: Query<(&Plate, &mut BackgroundColor), Without<CountBox>>,
+    mut boxes: Query<(&CountBox, &mut Node, &mut BackgroundColor)>,
 ) {
     for (Value(readout), mut text, mut color) in &mut values {
         text.set_if_neq(Text::new(gauges.text(*readout)));
@@ -161,15 +157,6 @@ pub fn show(
         };
         color.set_if_neq(BackgroundColor(shade));
     }
-    for (mut node, mut color) in &mut bars {
-        node.width = percent(gauges.fuel * 100.0);
-        let shade = if gauges.is_alarming(Readout::Fuel) {
-            INK
-        } else {
-            LINE
-        };
-        color.set_if_neq(BackgroundColor(shade));
-    }
     for (place, mut node, mut color) in &mut boxes {
         let count = gauges.count(place.readout);
         let shade = if place.index < count {
@@ -187,50 +174,6 @@ pub fn show(
 }
 
 // Helper functions
-
-/// A ruler for the fuel, below the text or at the bottom of a tall cell.
-fn fuel_scale(parent: &mut ChildSpawnerCommands, at_bottom: bool) {
-    let margin = if at_bottom {
-        UiRect::new(px(0), px(0), auto(), px(6))
-    } else {
-        UiRect::top(px(5))
-    };
-    parent
-        .spawn(Node {
-            height: px(14),
-            margin,
-            ..default()
-        })
-        .with_children(|scale| {
-            scale.spawn((
-                FuelBar,
-                Node {
-                    height: px(9),
-                    ..default()
-                },
-                BackgroundColor(LINE),
-            ));
-            let line = |left, bottom, width, height| {
-                (
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left,
-                        bottom: px(bottom),
-                        width,
-                        height: px(height),
-                        ..default()
-                    },
-                    BackgroundColor(LINE),
-                )
-            };
-            scale.spawn((Ruled::Across, line(px(0), 0.0, percent(100), 0.0)));
-            for part in 0..=FUEL_PARTS {
-                let height = if part % 5 == 0 { 14.0 } else { 5.0 };
-                let left = percent(f32::from(part) * 100.0 / f32::from(FUEL_PARTS));
-                scale.spawn((Ruled::Down, line(left, 0.0, px(0), height)));
-            }
-        });
-}
 
 fn count_boxes(parent: &mut ChildSpawnerCommands, readout: Readout, most: usize) {
     parent

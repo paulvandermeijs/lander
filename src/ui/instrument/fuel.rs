@@ -171,5 +171,9 @@ fn place(part: u8) -> (Val, Val) {
 }
 
 fn length(part: u8) -> f32 {
-    if part % 5 == 0 { SCALE - RULER } else { 5.0 }
+    if part.is_multiple_of(5) {
+        SCALE - RULER
+    } else {
+        5.0
+    }
 }

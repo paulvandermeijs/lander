@@ -35,7 +35,7 @@ const DETAIL: f32 = 2.0;
 const UNITS_PER_METRE: f32 = 250.0 / PAD_OFFSET;
 
 const GROUND: f32 = 742.0;
-const TOP: f32 = 164.0;
+const TOP: f32 = 186.5;
 
 /// Places of the dimension lines.
 const HEIGHT_LINE: f32 = 357.0;
@@ -43,7 +43,7 @@ const WIDTH_LINE: f32 = GROUND + 45.0;
 
 /// Left end of the notes and the length of the line below them.
 const NOTE_START: f32 = -450.0;
-const NOTE_LENGTH: f32 = 215.0;
+const NOTE_LENGTH: f32 = 190.0;
 
 /// A line of text in the drawing.
 pub struct Lettering {
@@ -78,7 +78,7 @@ impl LanderDrawing {
         draw_ground(&mut pen);
         lander::draw(&mut pen);
         pen.draw_center_line(
-            Vec2::new(0.0, 118.0),
+            Vec2::new(0.0, 150.0),
             Vec2::new(0.0, WIDTH_LINE - 16.0),
             Style::line(1.0).faint(),
         );
@@ -104,21 +104,21 @@ fn notes() -> [Note; 3] {
     [
         Note {
             line: 325.0,
-            target: Vec2::new(-63.0, 206.0),
+            target: Vec2::new(-150.0, 322.0),
             title: format!("MAX TILT {tilt:.0}°"),
             detail: "Land upright".into(),
         },
         Note {
-            line: 452.0,
-            target: Vec2::new(-114.0, 440.0),
-            title: format!("ROOM FOR {CAPACITY} CRATES"),
-            detail: "Bring them back to base".into(),
-        },
-        Note {
-            line: 580.0,
-            target: Vec2::new(-217.0, 690.0),
+            line: 500.0,
+            target: Vec2::new(-205.0, 548.0),
             title: format!("MAX {MAX_DESCENT_SPEED} m/s DOWN"),
             detail: format!("MAX {MAX_DRIFT_SPEED} m/s SIDEWAYS"),
+        },
+        Note {
+            line: 676.0,
+            target: Vec2::new(-93.0, 651.7),
+            title: format!("ROOM FOR {CAPACITY} CRATES"),
+            detail: "Bring them back to base".into(),
         },
     ]
 }
@@ -159,7 +159,7 @@ fn draw_dimensions(pen: &mut Pen) -> Vec<Lettering> {
     let height = TOP.midpoint(GROUND);
 
     pen.draw(
-        &[Vec2::new(46.0, TOP), Vec2::new(HEIGHT_LINE + 8.0, TOP)],
+        &[Vec2::new(50.0, TOP), Vec2::new(HEIGHT_LINE + 8.0, TOP)],
         thin,
     );
     for x in [-half, half] {

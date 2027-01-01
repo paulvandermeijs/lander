@@ -11,7 +11,7 @@ use bevy::{
     prelude::*,
 };
 
-use super::{camera::FlightCamera, textures};
+use super::{camera::FlightCamera, reflected_light::FilteredFrames, textures};
 use crate::terrain::Terrain;
 
 /// Sunlight on the Moon in lux; there is no air to weaken it.
@@ -122,6 +122,7 @@ fn aim_sun(
     mut suns: Query<&mut Transform, With<Sun>>,
     cameras: Query<Entity, With<FlightCamera>>,
     mut images: ResMut<Assets<Image>>,
+    filtered: Res<FilteredFrames>,
 ) {
     let sun = sun_direction(terrain.sector);
     for mut transform in &mut suns {
@@ -129,6 +130,7 @@ fn aim_sun(
     }
 
     let surroundings = images.add(textures::lunar_surroundings(sun));
+    filtered.restart();
     for camera in &cameras {
         commands
             .entity(camera)

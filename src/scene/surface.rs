@@ -27,6 +27,8 @@ pub struct SoilDetail {
     heights: Handle<Image>,
     #[texture(102, sample_type = "float", filterable = false)]
     pits: Handle<Image>,
+    #[texture(103, sample_type = "u_int")]
+    reaches: Handle<Image>,
 }
 
 impl MaterialExtension for SoilDetail {
@@ -50,6 +52,7 @@ pub fn soil(sector: u32, tables: &SoilTables) -> Regolith {
             sun: sky::sun_direction(sector).extend(1.0),
             heights: tables.heights.clone(),
             pits: tables.pits.clone(),
+            reaches: tables.reaches.clone(),
         },
     }
 }

@@ -19,10 +19,12 @@ struct Regolith {
 // after TABLE_SIZE cells, which is a power of two.
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var heights: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var pits: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(103) var reaches: texture_2d<u32>;
 const TABLE_SIZE = 1024;
+const PITS_SIZE = 512;
 
-fn entry(cell: vec2<f32>) -> vec2<i32> {
-    return vec2<i32>(cell) & vec2<i32>(TABLE_SIZE - 1);
+fn entry(cell: vec2<f32>, size: i32) -> vec2<i32> {
+    return vec2<i32>(cell) & vec2<i32>(size - 1);
 }
 
 // Value noise with its gradient: x is the value, yz the derivative.
@@ -32,7 +34,7 @@ fn noised(p: vec2<f32>) -> vec3<f32> {
     let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     let du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
     // The heights at the corners of the cell.
-    let h = textureLoad(heights, entry(i), 0);
+    let h = textureLoad(heights, entry(i, TABLE_SIZE), 0);
     let a = h.x;
     let b = h.y;
     let c = h.z;
@@ -46,49 +48,43 @@ fn noised(p: vec2<f32>) -> vec3<f32> {
     );
 }
 
-// Largest distance in cells at which a crater still shows.
-const REACH = 0.73;
+// Crater densities, as columns of `reaches`.
+const SPARSE = 0;
+const SCATTERED = 1;
+const COMMON = 2;
+const DENSE = 3;
 
-// Gradient of small craters, one per cell at most. Without weight
-// there is nothing to compute.
-fn craters(p: vec2<f32>, cell: f32, depth: f32, density: f32, weight: f32) -> vec2<f32> {
+// Gradient of small craters, one per cell at most. Without weight there is
+// nothing to compute.
+fn craters(p: vec2<f32>, cell: f32, depth: f32, density: i32, weight: f32) -> vec2<f32> {
     if weight <= 0.0 {
         return vec2<f32>(0.0);
     }
     let q = p / cell;
     let home = floor(q);
-    let inside = q - home;
+    // One bit for every neighbour with a crater that reaches this quarter of the
+    // cell. Mostly there is none.
+    var near = textureLoad(reaches, entry(floor(q * 2.0), 2 * PITS_SIZE), 0)[density];
     var gradient = vec2<f32>(0.0);
-    for (var x = -1; x <= 1; x++) {
-        for (var y = -1; y <= 1; y++) {
-            // Craters reach less than 0.73 cells far, so most neighbours are out
-            // of reach whatever is in them.
-            let step = vec2<f32>(f32(x), f32(y));
-            let gap = max(max(step - inside, inside - step - 1.0), vec2(0.0));
-            if dot(gap, gap) > REACH * REACH {
-                continue;
-            }
-            let corner = home + step;
-            let pit = textureLoad(pits, entry(corner), 0);
-            let place = pit.xy;
-            let kind = pit.zw;
-            if kind.x > density {
-                continue;
-            }
-            let radius = 0.12 + 0.26 * kind.y * kind.y;
-            let offset = q - corner - place;
-            let r = length(offset) / radius;
-            if r > 1.9 {
-                continue;
-            }
-            let direction = offset / max(length(offset), 1e-4);
-            // Slope of a bowl inside the rim and of a fading apron outside.
-            let bowl = 2.0 * r * (1.0 - smoothstep(0.75, 1.05, r));
-            let apron = -0.75 * smoothstep(0.85, 1.1, r) * (1.0 - smoothstep(1.1, 1.9, r));
-            gradient += direction * (bowl + apron) * depth;
+    while near != 0u {
+        let index = i32(firstTrailingBit(near));
+        near &= near - 1u;
+        let corner = home + vec2<f32>(f32(index % 3 - 1), f32(index / 3 - 1));
+        let pit = textureLoad(pits, entry(corner, PITS_SIZE), 0);
+        let radius = pit.z;
+        let offset = q - corner - pit.xy;
+        let away = length(offset);
+        let r = away / radius;
+        if r > 1.9 {
+            continue;
         }
+        let direction = offset / max(away, 1e-4);
+        // Slope of a bowl inside the rim and of a fading apron outside.
+        let bowl = 2.0 * r * (1.0 - smoothstep(0.75, 1.05, r));
+        let apron = -0.75 * smoothstep(0.85, 1.1, r) * (1.0 - smoothstep(1.1, 1.9, r));
+        gradient += direction * (bowl + apron);
     }
-    return gradient * weight;
+    return gradient * depth * weight;
 }
 
 // How much of a detail of this size survives at the current distance.
@@ -101,6 +97,39 @@ fn rotated(v: vec2<f32>, by: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(by.x * v.x - by.y * v.y, by.y * v.x + by.x * v.y);
 }
 
+// Clods and grain that build up from large to small.
+struct Grain {
+    slope: vec2<f32>,
+    tone: f32,
+    // Size and coordinates of the next octave.
+    size: f32,
+    turn: vec2<f32>,
+    heading: vec2<f32>,
+    footprint: f32,
+}
+
+fn add_octave(grain: ptr<function, Grain>, octave: f32, strength: f32) {
+    let weight = visible((*grain).size, (*grain).footprint);
+    if weight <= 0.0 {
+        return;
+    }
+    let n = noised((*grain).turn / (*grain).size + octave * 13.7);
+    // Undo the rotation of the coordinates for the derivative.
+    let heading = (*grain).heading;
+    let gradient = vec2<f32>(
+        heading.x * n.y + heading.y * n.z,
+        -heading.y * n.y + heading.x * n.z,
+    );
+    (*grain).slope += gradient * strength * weight;
+    (*grain).tone += (n.x - 0.5) * weight * 0.2;
+
+    // Every octave is turned by another 0.65 rad, which hides the grid.
+    let step = vec2<f32>(0.7960838, 0.6051864);
+    (*grain).size *= 0.47;
+    (*grain).turn = rotated((*grain).turn, step);
+    (*grain).heading = rotated(heading, step);
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
@@ -110,39 +139,26 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let p = world.xz + world.y * vec2<f32>(0.37, 0.61);
     let footprint = max(length(dpdx(p)), length(dpdy(p)));
 
-    var slope = vec2<f32>(0.0);
-    var tone = 0.0;
-    var size = 38.0;
-    var turn = p;
-    // Every octave is turned by another 0.65 rad, which hides the grid.
-    let step = vec2<f32>(0.7960838, 0.6051864);
-    var heading = vec2<f32>(1.0, 0.0);
-    for (var octave = 0; octave < 10; octave++) {
-        let weight = visible(size, footprint);
-        // The next ones are smaller still.
-        if weight <= 0.0 {
-            break;
-        }
-        let n = noised(turn / size + f32(octave) * 13.7);
-        // Undo the rotation of the coordinates for the derivative.
-        let gradient = vec2<f32>(
-            heading.x * n.y + heading.y * n.z,
-            -heading.y * n.y + heading.x * n.z,
-        );
-        let strength = select(0.22, 0.13, octave < 3);
-        slope += gradient * strength * weight;
-        tone += (n.x - 0.5) * weight * 0.2;
+    var grain = Grain(vec2<f32>(0.0), 0.0, 38.0, p, vec2<f32>(1.0, 0.0), footprint);
+    // Written out, because a loop is slow on some graphics chips.
+    add_octave(&grain, 0.0, 0.13);
+    add_octave(&grain, 1.0, 0.13);
+    add_octave(&grain, 2.0, 0.13);
+    add_octave(&grain, 3.0, 0.22);
+    add_octave(&grain, 4.0, 0.22);
+    add_octave(&grain, 5.0, 0.22);
+    add_octave(&grain, 6.0, 0.22);
+    add_octave(&grain, 7.0, 0.22);
+    add_octave(&grain, 8.0, 0.22);
+    add_octave(&grain, 9.0, 0.22);
+    var slope = grain.slope;
+    let tone = grain.tone;
 
-        size *= 0.47;
-        turn = rotated(turn, step);
-        heading = rotated(heading, step);
-    }
-
-    slope += craters(p + 71.0, 21.0, 0.3, 0.3, visible(7.0, footprint));
-    slope += craters(p - 57.0, 7.5, 0.34, 0.3, visible(2.6, footprint));
-    slope += craters(p, 2.6, 0.36, 0.2, visible(0.9, footprint));
-    slope += craters(p + 40.0, 0.9, 0.42, 0.28, visible(0.3, footprint));
-    slope += craters(p - 23.0, 0.31, 0.45, 0.45, visible(0.1, footprint));
+    slope += craters(p + 71.0, 21.0, 0.3, COMMON, visible(7.0, footprint));
+    slope += craters(p - 57.0, 7.5, 0.34, COMMON, visible(2.6, footprint));
+    slope += craters(p, 2.6, 0.36, SPARSE, visible(0.9, footprint));
+    slope += craters(p + 40.0, 0.9, 0.42, SCATTERED, visible(0.3, footprint));
+    slope += craters(p - 23.0, 0.31, 0.45, DENSE, visible(0.1, footprint));
 
     let relief = regolith.sun.w;
     let up = normalize(in.world_normal);

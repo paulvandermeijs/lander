@@ -38,11 +38,12 @@ turning until you turn it the other way, and one for the gravity. The settings
 last until you close the game.
 
 Build the browser version into `web/dist`. It needs `wasm-bindgen` in the
-version that `Cargo.lock` names:
+version that `Cargo.lock` names, and Python to make the models smaller:
 
 ```bash
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.131 --locked
+pip install numpy pillow
 web/build.sh
 ```
 

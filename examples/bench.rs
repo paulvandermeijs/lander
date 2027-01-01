@@ -13,7 +13,7 @@ use std::time::Instant;
 
 use bevy::{
     anti_alias::smaa::Smaa,
-    light::GeneratedEnvironmentMapLight,
+    light::{GeneratedEnvironmentMapLight, NotShadowCaster},
     post_process::bloom::Bloom,
     prelude::*,
     window::{PresentMode, PrimaryWindow},
@@ -24,7 +24,10 @@ use lander::{
     GameplayPlugin, PresentationPlugin,
     lander::{Lander, STANDING_HEIGHT, SpawnLander},
     mission::{AppState, Mission, SectorStarted},
-    scene::{FlightCamera, LanderModel},
+    scene::{
+        FlightCamera, LanderModel,
+        surface::{Regolith, soil},
+    },
     terrain::Terrain,
 };
 
@@ -49,11 +52,17 @@ enum Switch {
     Smaa,
     Bloom,
     Surroundings,
+    /// Shadows that the ground casts.
+    GroundShadows,
+    /// Half of the samples of the multisampling.
+    Samples,
+    /// Craters and grain in the soil.
+    Relief,
     World,
 }
 
 impl Switch {
-    const ALL: [(&str, Self); 12] = [
+    const ALL: [(&str, Self); 15] = [
         ("nothing", Self::Nothing),
         ("lander", Self::Lander),
         ("sites", Self::Sites),
@@ -65,6 +74,9 @@ impl Switch {
         ("smaa", Self::Smaa),
         ("bloom", Self::Bloom),
         ("surroundings", Self::Surroundings),
+        ("samples", Self::Samples),
+        ("hills", Self::GroundShadows),
+        ("relief", Self::Relief),
         ("world", Self::World),
     ];
 
@@ -249,17 +261,40 @@ fn apply(world: &mut World, switch: Switch) {
         return;
     };
     let mut camera = world.entity_mut(camera);
-    camera.insert(if switch == Switch::Multisampling {
-        Msaa::Off
-    } else {
-        Msaa::Sample4
+    camera.insert(match switch {
+        Switch::Multisampling => Msaa::Off,
+        Switch::Samples => Msaa::Sample2,
+        _ => Msaa::Sample4,
     });
     // These come last, so they don't need to come back. Their shares add up.
     match switch {
         Switch::Smaa => drop(camera.remove::<Smaa>()),
         Switch::Bloom => drop(camera.remove::<Bloom>()),
         Switch::Surroundings => drop(camera.remove::<GeneratedEnvironmentMapLight>()),
+        Switch::GroundShadows | Switch::Relief => change_ground(world, switch),
         _ => {}
+    }
+}
+
+fn change_ground(world: &mut World, switch: Switch) {
+    let mut named = world.query::<(Entity, &Name)>();
+    let ground: Vec<Entity> = named
+        .iter(world)
+        .filter(|(_, name)| name.as_str() == "Ground")
+        .map(|(entity, _)| entity)
+        .collect();
+    let plain = world
+        .resource_mut::<Assets<StandardMaterial>>()
+        .add(soil(1).base);
+    for entity in ground {
+        let mut patch = world.entity_mut(entity);
+        if switch == Switch::Relief {
+            patch
+                .remove::<(MeshMaterial3d<Regolith>, NotShadowCaster)>()
+                .insert(MeshMaterial3d(plain.clone()));
+        } else {
+            patch.insert(NotShadowCaster);
+        }
     }
 }
 

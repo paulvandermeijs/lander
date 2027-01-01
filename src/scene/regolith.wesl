@@ -70,7 +70,8 @@ fn add_crater(crossing: ptr<function, Crossing>) -> bool {
         return false;
     }
     (*crossing).near = near & (near - 1u);
-    let index = i32(firstTrailingBit(near));
+    // Number of the lowest bit. WebGL 2 has no function for it.
+    let index = i32(log2(f32(near ^ (near & (near - 1u)))) + 0.5);
     let corner = floor((*crossing).spot) + vec2<f32>(f32(index % 3 - 1), f32(index / 3 - 1));
     let pit = textureLoad(pits, entry(corner, PITS_SIZE), 0);
     let offset = (*crossing).spot - corner - pit.xy;
